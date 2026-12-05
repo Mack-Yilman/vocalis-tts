@@ -224,4 +224,110 @@ for (const key of ['none', 'estudio', 'autoayuda', 'novela', 'fantasia']) {
   assert.ok(STRINGS.es[`profile${key[0].toUpperCase()}${key.slice(1)}`], `perfil sin nombre: ${key}`);
 }
 
+// --- Modo cinemático (casos borde y mezcla)
+const { applyDuck, ExportMixer } = require(mainPath).internals;
+
+// 1. stripComments: sin cerrar, dos en línea, espacios/mayúsculas, guion y comentario normal
+const unclosed = stripComments('Hola %%sin cerrar');
+assert.strictEqual(unclosed.text, 'Hola %%sin cerrar');
+assert.deepStrictEqual(unclosed.marks, []);
+
+const twoInLine = stripComments('A %%uno%% B %%sfx: trueno%% C');
+assert.strictEqual(twoInLine.text.length, 'A %%uno%% B %%sfx: trueno%% C'.length);
+assert.ok(!/uno|sfx|trueno/.test(twoInLine.text) && twoInLine.text.startsWith('A ') && twoInLine.text.endsWith(' C'));
+assert.deepStrictEqual(twoInLine.marks, [{ index: 12, id: 'trueno' }]);
+
+const spacedMark = stripComments('%% SFX : Trueno %%');
+assert.deepStrictEqual(spacedMark.marks, [{ index: 0, id: 'trueno' }]);
+
+const hyphenMark = stripComments('%%sfx: puerta-golpe%%');
+assert.deepStrictEqual(hyphenMark.marks, [{ index: 0, id: 'puerta-golpe' }]);
+
+const plainComment = stripComments('Texto %%solo nota%% fin');
+assert.deepStrictEqual(plainComment.marks, []);
+assert.ok(!/solo|nota/.test(plainComment.text));
+
+// 2. parseSentences: %%sfx: no%%, marca al final, ## con varios #, y %% en frontmatter
+const sfxOff = parseSentences('%%sfx: no%%\nUn trueno.\n%%sfx: campana%%\nOtra frase.', 'es');
+assert.deepStrictEqual(sfxOff[0].cues, []);
+assert.deepStrictEqual(sfxOff[1].cues, [{ id: 'campana', ratio: 0 }]);
+
+const trailingMark = parseSentences('Hola mundo.\n%%sfx: trueno%%', 'es');
+assert.strictEqual(trailingMark.length, 1);
+assert.deepStrictEqual(trailingMark[0].cues, []);
+
+const mixedHeadings = parseSentences('# Uno\n\nTexto.\n\n## Sub\n\nMás.\n\n# Dos\n\nFin.', 'es');
+assert.deepStrictEqual(mixedHeadings.map((s) => s.chapter), [true, false, false, false, true, false]);
+
+const fmComments = parseSentences('---\nnote: "%%sin cerrar"\nsfx: "%%sfx: trueno%%"\n---\nHola mundo.', 'es');
+assert.strictEqual(fmComments.length, 1);
+assert.strictEqual(fmComments[0].clean, 'Hola mundo.');
+assert.deepStrictEqual(fmComments[0].cues, []);
+assert.strictEqual(fmComments[0].from.line, 4);
+
+// 3. sfxCue: tilde al inicio y mayúsculas, dos efectos en una frase, ratio 0 al abrir
+const accentedStart = sfxCue('TRONÓ en el cielo', 'es');
+assert.deepStrictEqual(accentedStart, { id: 'trueno', ratio: 0, auto: true });
+assert.deepStrictEqual(sfxCue('TRUENO en la noche', 'es'), { id: 'trueno', ratio: 0, auto: true });
+assert.strictEqual(sfxCue('Primero un portazo y luego un trueno', 'es').id, 'portazo');
+
+// 4. allowCue: secuencia 0, 5, 19.9, 20, 45 s -> solo pasan 0, 20 y 45
+const seqState = {};
+const passed = [0, 5, 19.9, 20, 45].filter((at) => allowCue({ auto: true }, at, seqState));
+assert.deepStrictEqual(passed, [0, 20, 45]);
+
+// 5. sentenceTimeline: perfiles novela y estudio, ratio 1 limitado a 0.95, título no capítulo en fantasía
+const novelaTitle = sentenceTimeline({ heading: 1, chapter: true, cues: [{ id: 'trueno', ratio: 0.5, auto: true }] }, 4, PROFILES.novela, {}, 0);
+assert.deepStrictEqual(novelaTitle, [{ type: 'duck', at: 0, value: 1, seconds: 1.5 }]);
+const novelaBody = sentenceTimeline({ cues: [{ id: 'trueno', ratio: 0.5, auto: true }], paragraphEnd: true }, 4, PROFILES.novela, {}, 0);
+assert.deepStrictEqual(novelaBody.map((e) => e.type), ['duck', 'duck']);
+
+assert.deepStrictEqual(
+  sentenceTimeline({ heading: 1, chapter: true, paragraphEnd: true, cues: [{ id: 'trueno', ratio: 0.5, auto: true }] }, 4, PROFILES.estudio, {}),
+  []
+);
+
+const clampedRatio = sentenceTimeline({ cues: [{ id: 'trueno', ratio: 1 }] }, 10, PROFILES.fantasia, {}, 2);
+assert.strictEqual(clampedRatio.find((e) => e.type === 'sfx').at, 11.5);
+
+const nonChapterFantasia = sentenceTimeline({ heading: 2, chapter: false, cues: [] }, 2, PROFILES.fantasia, {}, 5);
+assert.deepStrictEqual(nonChapterFantasia, [{ type: 'duck', at: 5, value: 1, seconds: 1.5 }]);
+
+// 6. applyDuck: registra llamadas en orden cronológico y devuelve el último valor
+const duckCalls = [];
+const fakeParam = {
+  cancelScheduledValues: (at) => duckCalls.push(['cancel', at]),
+  setValueAtTime: (val, at) => duckCalls.push(['set', val, at]),
+  linearRampToValueAtTime: (val, at) => duckCalls.push(['ramp', val, at])
+};
+const lastDuck = applyDuck(fakeParam, [
+  { type: 'sfx', id: 'trueno', at: 1 },
+  { type: 'duck', at: 4, value: 1, seconds: 1.5 },
+  { type: 'duck', at: 2, value: DUCK_GAIN, seconds: 0.3 }
+], 0, 1);
+assert.strictEqual(lastDuck, 1);
+assert.deepStrictEqual(duckCalls, [
+  ['cancel', 0],
+  ['set', 1, 0],
+  ['set', 1, 2],
+  ['ramp', DUCK_GAIN, 2.3],
+  ['set', DUCK_GAIN, 4],
+  ['ramp', 1, 5.5]
+]);
+
+// 7. ExportMixer.timeline: pausa mínima entre bloques y tiempos relativos al bloque
+const mixer = new ExportMixer({ music: [] }, 0.2, PROFILES.fantasia, () => null);
+const block1 = mixer.timeline([
+  { sentence: { cues: [{ id: 'trueno', ratio: 0, auto: true }] }, samples: 10000, pauseS: 0 }
+], 1000);
+assert.deepStrictEqual(block1.filter((e) => e.type === 'sfx'), [{ type: 'sfx', id: 'trueno', at: 0 }]);
+mixer.elapsed += 10;
+
+const block2 = mixer.timeline([
+  { sentence: { cues: [{ id: 'campana', ratio: 0, auto: true }] }, samples: 5000, pauseS: 0 },
+  { sentence: { cues: [{ id: 'portazo', ratio: 0.6, auto: true }] }, samples: 10000, pauseS: 0 }
+], 1000);
+assert.deepStrictEqual(block2.filter((e) => e.type === 'sfx'), [{ type: 'sfx', id: 'portazo', at: 11 }]);
+assert.deepStrictEqual(block2.filter((e) => e.type === 'duck').map((e) => e.at), [0, 5]);
+
 console.log('selfcheck ok');

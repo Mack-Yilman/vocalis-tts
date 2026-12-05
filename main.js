@@ -3973,7 +3973,7 @@ class VocalisPlayerView extends ItemView {
 VocalisTTSPlugin.internals = {
   ENGINE_BUNDLE, STRINGS, t, UI_LANG, trimWav, matchAlnum, parseSentences, PiperProcess, readCompleteWav,
   sanitizeFileName, wavHeader, wavPcm, chapterRanges, chapterLevel, currentChapterIndex, exportWorkerCount, normalizeName,
-  PROFILES, SFX_WORDS, DUCK_GAIN, stripComments, sfxCue, allowCue, sentenceTimeline
+  PROFILES, SFX_WORDS, DUCK_GAIN, stripComments, sfxCue, allowCue, sentenceTimeline, applyDuck, ExportMixer
 };
 
 module.exports = VocalisTTSPlugin;
