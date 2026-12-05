@@ -659,6 +659,17 @@ const NO_PROFILE = { scene: null, volume: null, music: 1, sfx: false, stinger: f
 const PROFILE_KEYS = ['none', 'estudio', 'autoayuda', 'novela', 'fantasia'];
 const PROFILE_NAMES = { none: 'profileNone', estudio: 'profileEstudio', autoayuda: 'profileAutoayuda', novela: 'profileNovela', fantasia: 'profileFantasia' };
 const profileName = (key) => t(PROFILE_NAMES[key] || 'profileNone');
+
+// Frontmatter vocalis-perfil: la clave, el nombre en español o en inglés, o una palabra del nombre
+// («fantasía», «fantasy», «Cinematic fantasy», «estudio», «study»…), sin importar el idioma de Obsidian
+function profileFromName(text) {
+  const wanted = normalizeName(text);
+  if (['ninguno', 'none', 'off', 'apagado', 'no'].includes(wanted)) return 'none';
+  return PROFILE_KEYS.find((k) => k !== 'none' && (k === wanted || ['es', 'en'].some((lang) => {
+    const name = normalizeName(STRINGS[lang][PROFILE_NAMES[k]]);
+    return name === wanted || name.split(/\s+/).includes(wanted);
+  }))) || null;
+}
 const DUCK_GAIN = 0.5; // −6 dB mientras habla la voz
 const DUCK_DOWN_S = 0.3;
 const DUCK_UP_S = 1.5;
@@ -970,16 +981,26 @@ function rampTo(param, value, now, seconds) {
 
 // Envolvente de ducking a partir de los eventos 'duck' de sentenceTimeline (tiempos en la línea del contexto).
 // Devuelve el valor en que queda, para continuar en el bloque siguiente de una exportación
+// Si el evento siguiente llega antes de que termine una rampa (pausa de párrafo de 200 ms frente a una subida de
+// 1,5 s), esa rampa se corta en el valor que alcanzó: así no queda una rampa vieja que vuelva a subir el fondo
 function applyDuck(param, events, now, from) {
   param.cancelScheduledValues(now);
   param.setValueAtTime(from, now);
   let value = from;
-  for (const e of events.filter((x) => x.type === 'duck').sort((a, b) => a.at - b.at)) {
+  const ducks = events.filter((x) => x.type === 'duck').sort((a, b) => a.at - b.at);
+  ducks.forEach((e, i) => {
     const at = Math.max(e.at, now);
+    const end = at + e.seconds;
+    const next = ducks[i + 1] && Math.max(ducks[i + 1].at, now);
     param.setValueAtTime(value, at);
-    param.linearRampToValueAtTime(e.value, at + e.seconds);
-    value = e.value;
-  }
+    if (next !== undefined && next < end) {
+      value += (e.value - value) * ((next - at) / e.seconds);
+      param.linearRampToValueAtTime(value, next);
+    } else {
+      param.linearRampToValueAtTime(e.value, end);
+      value = e.value;
+    }
+  });
   return value;
 }
 
@@ -1107,6 +1128,8 @@ class AmbiencePlayer {
   async play(scene, volume) {
     this.volume = volume;
     this.clearTimer();
+    // Otra lectura, escena o perfil: nada de lo programado antes sigue, y el fondo vuelve a su nivel sin ducking
+    this.cancelScheduled();
     if (!scene) {
       this.stop();
       return;
@@ -1264,6 +1287,7 @@ class AmbiencePlayer {
   stop() {
     if (!this.ctx) return;
     this.token++;
+    this.cancelScheduled();
     this.clearTimer();
     this.fadeTo(0, 0.6);
     this.timer = setTimeout(() => this.release(), 700);
@@ -1325,6 +1349,14 @@ class ExportMixer {
     this.duckValue = 1;
     this.sfxBuffers = new Map();
     this.carry = []; // Colas de efectos que pasan al bloque siguiente: [{ buffer, offset }]
+  }
+
+  // Cada archivo exportado empieza limpio: sin colas de efectos, ducking ni pausa mínima del capítulo anterior
+  resetItem() {
+    this.elapsed = 0;
+    this.cueState = {};
+    this.duckValue = 1;
+    this.carry = [];
   }
 
   async sfxBuffer(id) {
@@ -2656,11 +2688,11 @@ class VocalisTTSPlugin extends Plugin {
         const match = scenes.find((s) => normalizeName(s.name) === wanted || normalizeName(s.key.slice(s.key.indexOf(':') + 1)) === wanted);
         if (match) return match.key;
       }
-      // scene '' en una regla: la escena la pone el perfil
-      const rule = this.folderRuleFor(file, (r) => r.scene && exists(r.scene));
-      if (rule) return rule.scene;
+      // La regla más específica manda: con scene '' («la del perfil») tapa la escena de una carpeta padre
+      const rule = this.folderRuleFor(file, (r) => (r.scene && exists(r.scene)) || PROFILE_KEYS.includes(r.profile));
+      if (rule && rule.scene && exists(rule.scene)) return rule.scene;
+      if (profile.scene && exists(profile.scene)) return profile.scene;
     }
-    if (profile.scene && exists(profile.scene)) return profile.scene;
     return exists(this.settings.sceneDefault) ? this.settings.sceneDefault : 'off';
   }
 
@@ -2705,10 +2737,8 @@ class VocalisTTSPlugin extends Plugin {
       const cache = this.app.metadataCache.getFileCache(file);
       const fm = cache && cache.frontmatter && cache.frontmatter['vocalis-perfil'];
       if (typeof fm === 'string' && fm.trim()) {
-        const wanted = normalizeName(fm);
-        const match = PROFILE_KEYS.find((k) => k === wanted || normalizeName(profileName(k)) === wanted || normalizeName(profileName(k)).split(' ')[0] === wanted);
+        const match = profileFromName(fm);
         if (match) return match;
-        if (['ninguno', 'off', 'apagado'].includes(wanted)) return 'none';
       }
       const rule = this.folderRuleFor(file, (r) => valid(r.profile));
       if (rule) return rule.profile;
@@ -2987,6 +3017,7 @@ class VocalisTTSPlugin extends Plugin {
       for (const [n, item] of items.entries()) {
         if (job.cancelled) break;
         job.file = n + 1;
+        if (mixer) mixer.resetItem();
         if (await this.exportItem(job, data.sentences, item, voice, modelPath, mixer, uniquePath(path.join(outDir, item.name)))) written++;
       }
       if (written > 0) await this.writePlaylist(outDir, noteName);
@@ -3973,7 +4004,7 @@ class VocalisPlayerView extends ItemView {
 VocalisTTSPlugin.internals = {
   ENGINE_BUNDLE, STRINGS, t, UI_LANG, trimWav, matchAlnum, parseSentences, PiperProcess, readCompleteWav,
   sanitizeFileName, wavHeader, wavPcm, chapterRanges, chapterLevel, currentChapterIndex, exportWorkerCount, normalizeName,
-  PROFILES, SFX_WORDS, DUCK_GAIN, stripComments, sfxCue, allowCue, sentenceTimeline, applyDuck, ExportMixer
+  PROFILES, SFX_WORDS, DUCK_GAIN, stripComments, sfxCue, allowCue, sentenceTimeline, applyDuck, ExportMixer, profileFromName
 };
 
 module.exports = VocalisTTSPlugin;

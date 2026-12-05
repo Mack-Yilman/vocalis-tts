@@ -330,4 +330,35 @@ const block2 = mixer.timeline([
 assert.deepStrictEqual(block2.filter((e) => e.type === 'sfx'), [{ type: 'sfx', id: 'portazo', at: 11 }]);
 assert.deepStrictEqual(block2.filter((e) => e.type === 'duck').map((e) => e.at), [0, 5]);
 
+// Revisión de Neon (1): fin de párrafo (sube en 1,5 s) y la frase siguiente 0,2 s después (baja): la subida se corta
+// en el valor alcanzado y no queda una rampa vieja que vuelva a subir el fondo
+const crossCalls = [];
+const crossParam = {
+  cancelScheduledValues: (at) => crossCalls.push(['cancel', at]),
+  setValueAtTime: (val, at) => crossCalls.push(['set', +val.toFixed(4), at]),
+  linearRampToValueAtTime: (val, at) => crossCalls.push(['ramp', +val.toFixed(4), +at.toFixed(4)])
+};
+const crossLast = applyDuck(crossParam, [
+  { type: 'duck', at: 0, value: DUCK_GAIN, seconds: 0.3 },
+  { type: 'duck', at: 3, value: 1, seconds: 1.5 },
+  { type: 'duck', at: 3.2, value: DUCK_GAIN, seconds: 0.3 }
+], 0, 1);
+assert.strictEqual(crossLast, DUCK_GAIN);
+const rampEnds = crossCalls.filter((c) => c[0] === 'ramp').map((c) => c[2]);
+assert.ok(rampEnds.every((at, i) => i === 0 || at >= rampEnds[i - 1]), `rampas fuera de orden: ${rampEnds}`);
+assert.ok(Math.max(...rampEnds) <= 3.5 + 1e-9, 'quedó una rampa que termina después de la última bajada');
+
+// Revisión de Neon (3): cada capítulo exportado empieza limpio
+mixer.carry = [{ buffer: {}, offset: 1 }];
+mixer.duckValue = DUCK_GAIN;
+mixer.resetItem();
+assert.deepStrictEqual([mixer.elapsed, mixer.duckValue, mixer.carry.length, Object.keys(mixer.cueState).length], [0, 1, 0, 0]);
+
+// Revisión de Neon (5): vocalis-perfil en cualquier idioma
+const { profileFromName } = require(mainPath).internals;
+for (const [text, key] of [['fantasía', 'fantasia'], ['Fantasy', 'fantasia'], ['cinematic fantasy', 'fantasia'], ['study', 'estudio'],
+  ['Self-help', 'autoayuda'], ['novel', 'novela'], ['ninguno', 'none'], ['none', 'none'], ['zzz', null]]) {
+  assert.strictEqual(profileFromName(text), key, `vocalis-perfil: ${text}`);
+}
+
 console.log('selfcheck ok');

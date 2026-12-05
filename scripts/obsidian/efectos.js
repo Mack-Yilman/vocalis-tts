@@ -46,6 +46,18 @@
     out.tokenCambio = amb.sfxToken !== out.pendientesAntesDePausa;
     await new Promise((r) => setTimeout(r, 1000));
     p.resumePlayback();
+    // Revisión de Neon (2): pasar a un perfil sin ducking con el fondo atenuado lo devuelve a su nivel
+    await new Promise((r) => setTimeout(r, 600));
+    amb.duck.gain.cancelScheduledValues(amb.ctx.currentTime);
+    amb.duck.gain.setValueAtTime(0.5, amb.ctx.currentTime);
+    await new Promise((r) => setTimeout(r, 100));
+    out.duckAntesDeCambiar = +amb.duck.gain.value.toFixed(2);
+    p.settings.profileByNote[path] = 'estudio';
+    p.startAmbience();
+    await new Promise((r) => setTimeout(r, 1500));
+    out.duckTrasEstudio = +amb.duck.gain.value.toFixed(2);
+    delete p.settings.profileByNote[path];
+    p.startAmbience();
     // Seguir hasta el final
     while (Date.now() - t0 < 120000 && p.isPlaying) await new Promise((r) => setTimeout(r, 200));
     clearInterval(audioQuiet);

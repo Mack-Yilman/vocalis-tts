@@ -21,6 +21,14 @@
     out.frases = sentences.map((x) => ({ t: x.clean, h: x.heading, cap: x.chapter, cues: x.cues.map((c) => c.id) }));
     s.profileDefault = 'novela';
     out.predeterminadoSinNota = p.profileKeyFor(null);
+    // Revisión de Neon (4): regla de subcarpeta «escena del perfil» tapa la escena de la carpeta padre
+    const nested = await app.vault.create('zz-vocalis-libros/fantasia/cap.md', 'Hola.').catch(async () => {
+      await app.vault.createFolder('zz-vocalis-libros/fantasia').catch(() => {});
+      return app.vault.create('zz-vocalis-libros/fantasia/cap.md', 'Hola.');
+    });
+    s.folderScenes = [{ folder: 'zz-vocalis-libros', scene: 'pack:lluvia', profile: 'estudio' }, { folder: 'zz-vocalis-libros/fantasia', scene: '', profile: 'fantasia' }];
+    out.anidadas = { perfil: p.profileKeyFor(nested), escena: p.sceneKeyFor(nested) };
+    await app.vault.delete(app.vault.getAbstractFileByPath('zz-vocalis-libros'), true);
     // Panel: cuadrícula de 4 chips del mismo ancho
     await p.activatePlayerView();
     const grid = document.querySelector('.vocalis-chips-grid');
