@@ -1,0 +1,314 @@
+{
+  "trampas": {
+    "en": [
+      "A brainstorming session sparked fresh ideas across the studio.",
+      "Discipline is the key that opens the door to success.",
+      "Getting that promotion was a pure stroke of luck.",
+      "The documentary examined the military coup in detail.",
+      "A population explosion reshaped the coastal valley.",
+      "The bell curve illustrated the distribution of test scores.",
+      "She felt the quiet urgency of her biological clock.",
+      "The speech served as a clarion call to arms for reformers.",
+      "An explosion of color filled the autumn canvas.",
+      "The audience exploded with laughter at the opening joke.",
+      "Galloping inflation eroded everyone's savings that year.",
+      "The roar of the engine echoed down the empty highway.",
+      "The growl of his stomach reminded him to take a break.",
+      "Gales of laughter swept through the dining hall.",
+      "An avalanche of emails buried her inbox after the holidays.",
+      "He used sarcasm as an emotional shield against rejection.",
+      "Time's arrow never flies backward in human memory.",
+      "She stepped through the online portal to submit her application.",
+      "A splash of color brightened the minimalist living room.",
+      "They were just a heartbeat away from signing the agreement.",
+      "Thunderous applause greeted the violinist at the finale.",
+      "A hail of criticism followed the sudden policy change.",
+      "The dark clouds of doubt slowly drifted away.",
+      "Supply chains struggled to keep pace with winter demand.",
+      "His words carried a quiet spell of persuasion.",
+      "She refused to let fear lock her potential away.",
+      "The fire of ambition burned steadily inside him.",
+      "Silence fell over the library like a heavy curtain.",
+      "A wave of nostalgia washed over him as he read the letter.",
+      "The hiss of steam from the kettle signaled tea was ready."
+    ],
+    "es": [
+      "Una tormenta de ideas desató la creatividad del equipo en la sala.",
+      "Abrió la puerta del éxito con disciplina y constancia diaria.",
+      "Aquel contrato fue un verdadero golpe de suerte para su carrera.",
+      "Los historiadores analizaron el golpe de Estado de aquel siglo.",
+      "La explosión demográfica transformó la ciudad en pocas décadas.",
+      "El profesor dibujó la campana de Gauss en la pizarra.",
+      "Sentía que el reloj biológico marcaba el ritmo de sus decisiones.",
+      "El discurso sonó como una llamada a las armas para los voluntarios.",
+      "Una explosión de color iluminó el lienzo al amanecer.",
+      "Estalló en risas al recordar la anécdota de su infancia.",
+      "La inflación galopante preocupaba a todos los comerciantes.",
+      "El rugido del motor anunció la llegada del viejo autobús.",
+      "El gruñido de su estómago le recordó que no había almorzado.",
+      "El viento de la historia borró los nombres de los antiguos reyes.",
+      "La oscuridad de la ignorancia solo se vence con estudio.",
+      "El fuego de la pasión mantenía vivo su propósito cada mañana.",
+      "La flecha del tiempo avanza siempre en una sola dirección.",
+      "Usó el humor como escudo emocional frente a las críticas.",
+      "Su sonrisa tenía un hechizo de calma que tranquilizaba a cualquiera.",
+      "Navegó por el portal de noticias antes de empezar su jornada.",
+      "Su corazón de piedra no cedió ante las súplicas.",
+      "El derrumbe emocional lo obligó a tomarse un año sabático.",
+      "Un vendaval de críticas obligó al director a retractarse.",
+      "El grito de moda esta temporada eran los abrigos largos.",
+      "Las cadenas de suministro se recuperaron tras el invierno.",
+      "La campana de cocina necesitaba una limpieza profunda.",
+      "A veces un golpe de timón cambia el rumbo de toda una vida.",
+      "Un estruendo de aplausos cerró la conferencia magistral.",
+      "La lluvia de propuestas llenó la mesa de la directiva.",
+      "El disparo de salida de la carrera comercial fue el lunes."
+    ]
+  },
+  "positivas": {
+    "en": [
+      {
+        "frase": "Thunder rolled across the darkened valley.",
+        "id": "trueno"
+      },
+      {
+        "frase": "It started to rain just as they reached the gate.",
+        "id": "lluvia-empieza"
+      },
+      {
+        "frase": "The wind howled through the narrow mountain pass.",
+        "id": "viento-fuerte"
+      },
+      {
+        "frase": "Waves crashed against the jagged rocks below.",
+        "id": "ola-rompe"
+      },
+      {
+        "frase": "He drew his sword and stepped into the torchlight.",
+        "id": "espada-desenvaina"
+      },
+      {
+        "frase": "Their blades clashed in a shower of bright sparks.",
+        "id": "choque-espadas"
+      },
+      {
+        "frase": "An arrow whistled past his ear and struck the oak.",
+        "id": "flecha"
+      },
+      {
+        "frase": "The axe slammed into his shield with bone-rattling force.",
+        "id": "escudo"
+      },
+      {
+        "frase": "A massive explosion tore through the outer wall.",
+        "id": "explosion"
+      },
+      {
+        "frase": "They raised a fierce battle cry and charged.",
+        "id": "grito-guerra"
+      },
+      {
+        "frase": "Hooves thundered along the muddy road behind them.",
+        "id": "galope"
+      },
+      {
+        "frase": "The stallion neighed nervously at the scent of smoke.",
+        "id": "relincho"
+      },
+      {
+        "frase": "The lion roared from the edge of the ridge.",
+        "id": "rugido"
+      },
+      {
+        "frase": "Wolves howled beneath the pale winter moon.",
+        "id": "aullido"
+      },
+      {
+        "frase": "A raven cawed from the twisted branch above.",
+        "id": "cuervo"
+      },
+      {
+        "frase": "The bear growled low in its throat.",
+        "id": "grunido"
+      },
+      {
+        "frase": "A serpent hissed from the shadows of the shrine.",
+        "id": "siseo"
+      },
+      {
+        "frase": "The beating of heavy wings echoed overhead.",
+        "id": "aleteo"
+      },
+      {
+        "frase": "Someone knocked on the door just past midnight.",
+        "id": "puerta-golpe"
+      },
+      {
+        "frase": "The cellar door creaked as he pushed it wide.",
+        "id": "puerta-cruje"
+      },
+      {
+        "frase": "She slammed the door behind her and locked it.",
+        "id": "portazo"
+      },
+      {
+        "frase": "Iron chains rattled in the damp dungeon corridor.",
+        "id": "cadenas"
+      },
+      {
+        "frase": "The church bell tolled three times in the fog.",
+        "id": "campana"
+      },
+      {
+        "frase": "He turned the key in the lock and stepped inside.",
+        "id": "cerradura"
+      },
+      {
+        "frase": "The window shattered as the stone flew through.",
+        "id": "cristal-rompe"
+      },
+      {
+        "frase": "The wizard cast a spell to illuminate the cavern.",
+        "id": "hechizo"
+      },
+      {
+        "frase": "A swirling portal opened in the center of the chamber.",
+        "id": "portal"
+      },
+      {
+        "frase": "Darkness fell quickly once the sun dipped below the peaks.",
+        "id": "oscuridad"
+      },
+      {
+        "frase": "She lit the campfire before the frost set in.",
+        "id": "fuego-enciende"
+      },
+      {
+        "frase": "A single gunshot rang out across the courtyard.",
+        "id": "disparo"
+      }
+    ],
+    "es": [
+      {
+        "frase": "Un trueno partió el cielo sobre las montañas.",
+        "id": "trueno"
+      },
+      {
+        "frase": "De pronto empezó a llover sobre el tejado de pizarra.",
+        "id": "lluvia-empieza"
+      },
+      {
+        "frase": "El viento aullaba entre los pinos del desfiladero.",
+        "id": "viento-fuerte"
+      },
+      {
+        "frase": "Las olas rompieron con furia contra los acantilados.",
+        "id": "ola-rompe"
+      },
+      {
+        "frase": "El caballero desenvainó su espada sin decir palabra.",
+        "id": "espada-desenvaina"
+      },
+      {
+        "frase": "El choque de espadas resonó en todo el patio.",
+        "id": "choque-espadas"
+      },
+      {
+        "frase": "Una flecha silbó a pocos centímetros de su hombro.",
+        "id": "flecha"
+      },
+      {
+        "frase": "La lanza impactó contra su escudo con fuerza brutal.",
+        "id": "escudo"
+      },
+      {
+        "frase": "La explosión sacudió los cimientos de la fortaleza.",
+        "id": "explosion"
+      },
+      {
+        "frase": "Lanzaron un grito de guerra antes de cruzar el puente.",
+        "id": "grito-guerra"
+      },
+      {
+        "frase": "Se acercaban al galope por el camino real.",
+        "id": "galope"
+      },
+      {
+        "frase": "Un relincho agudo rompió la calma del establo.",
+        "id": "relincho"
+      },
+      {
+        "frase": "El rugido del dragón hizo temblar la caverna.",
+        "id": "rugido"
+      },
+      {
+        "frase": "Un aullido lejano anunció la presencia de la manada.",
+        "id": "aullido"
+      },
+      {
+        "frase": "Dos cuervos graznaron desde lo alto del roble.",
+        "id": "cuervo"
+      },
+      {
+        "frase": "La bestia lanzó un gruñido grave desde la espesura.",
+        "id": "grunido"
+      },
+      {
+        "frase": "Escuchó el siseo de una serpiente oculta entre las piedras.",
+        "id": "siseo"
+      },
+      {
+        "frase": "Un rápido aleteo llenó la torre cuando alzaron el vuelo.",
+        "id": "aleteo"
+      },
+      {
+        "frase": "Alguien llamó a la puerta con tres golpes firmes.",
+        "id": "puerta-golpe"
+      },
+      {
+        "frase": "La pesada puerta crujió al abrirse lentamente.",
+        "id": "puerta-cruje"
+      },
+      {
+        "frase": "Salió furioso y dio un portazo que retumbó en el pasillo.",
+        "id": "portazo"
+      },
+      {
+        "frase": "Las cadenas arrastraban por el suelo de piedra del calabozo.",
+        "id": "cadenas"
+      },
+      {
+        "frase": "Las campanas doblaron al caer la tarde.",
+        "id": "campana"
+      },
+      {
+        "frase": "Giró la llave en la cerradura y empujó el portón.",
+        "id": "cerradura"
+      },
+      {
+        "frase": "Se rompió el cristal de la ventana con un estruendo.",
+        "id": "cristal-rompe"
+      },
+      {
+        "frase": "La maga pronunció un hechizo antiguo en voz baja.",
+        "id": "hechizo"
+      },
+      {
+        "frase": "Un portal brillante se abrió en mitad del salón.",
+        "id": "portal"
+      },
+      {
+        "frase": "Cayó la oscuridad sobre el valle en cuestión de segundos.",
+        "id": "oscuridad"
+      },
+      {
+        "frase": "Encendió la hoguera para espantar el frío de la noche.",
+        "id": "fuego-enciende"
+      },
+      {
+        "frase": "Un grito desgarrador atravesó la niebla del bosque.",
+        "id": "grito"
+      }
+    ]
+  }
+}

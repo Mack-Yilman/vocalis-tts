@@ -54,10 +54,10 @@ Potenciado por el motor de síntesis neuronal de código abierto **Rhasspy Piper
   - Reproductor fijo en la barra lateral derecha (como Esquema o Backlinks). Se abre solo al empezar a leer o con el comando *Abrir panel de Vocalis*.
   - Tarjeta con el nombre de la nota, la frase actual y un botón de play grande; iconos nativos de Obsidian, que respetan tu tema.
   - Barra de progreso interactiva (Seek-bar): haz clic en cualquier porcentaje para saltar directamente a esa frase.
-  - Botones de salto (+/- 1 frase), reinicio de nota, detener, cambio de voz y de velocidad.
+  - Botones de salto (+/- 1 frase), reinicio de nota y detener; debajo, **Voz**, **Velocidad**, **Fondo** y **Exportar** en una cuadrícula 2×2 de botones iguales con etiqueta y valor (el texto largo se corta, y en un panel muy angosto pasan a una columna).
   - **Continuar escuchando**: lista de las notas con lectura a medias, con su porcentaje y una barrita de progreso; un clic abre la nota y reanuda. La **✕** de cada fila (aparece al pasar el mouse) borra solo dónde ibas, sin tocar la nota.
 - **Memoria que Sigue a tus Notas**: si renombras o mueves una nota, conserva su progreso; si la borras, su memoria se limpia.
-- **Lectura Limpia**: se omiten las URLs sueltas (de los enlaces Markdown se lee solo el texto) y las tablas se leen fila por fila, con una pausa entre celdas.
+- **Lectura Limpia**: se omiten las URLs sueltas (de los enlaces Markdown se lee solo el texto) y los comentarios de Obsidian (`%%…%%`); las tablas se leen fila por fila, con una pausa entre celdas.
 - **Lectura Continua**: la voz mantiene el modelo cargado y prepara por adelantado las frases siguientes. Las pausas entre frases y entre párrafos se ajustan en **Ajustes > Vocalis TTS**.
 - **Funciona con o sin Internet**: una vez instaladas las voces, nada de la lectura usa la red.
 - **Interfaz en tu Idioma**: los textos siguen el idioma de Obsidian (español o, en cualquier otro caso, inglés).
@@ -78,11 +78,15 @@ Potenciado por el motor de síntesis neuronal de código abierto **Rhasspy Piper
   - Cada escena une un ambiente en bucle sin cortes y, en las de fantasía, música instrumental que cambia de tema con fundido. Suena solo mientras se lee; se pausa (suspendiendo el audio) y se detiene con la lectura.
   - **Prioridad**: escena elegida en el panel para esa nota (se recuerda) > `vocalis-fondo: lluvia` en el frontmatter > escena por carpeta (Ajustes) > escena por defecto.
   - **Personalización en Ajustes**: escena por defecto, volumen, carpeta del vault con sonidos propios (por defecto `Vocalis/Ambientes`; cada archivo `.ogg`, `.mp3`, `.wav`, `.m4a` o `.flac` aparece como escena), reglas por carpeta y **escenas propias** (mezclador de un ambiente y una música con volumen independiente).
-  - Paquete opcional (~45 MB) instalado desde `vocalis-setup.cmd`. Consumo medido (Ryzen 5 4500U, 8 GB): +20 MB de RAM y <1 % de CPU con fondo.
+  - **Perfiles de lectura** (arriba del menú **Fondo**, encima de las escenas): *Sin perfil*, *Estudio* (solo ambiente suave, 15 %, sin música), *Autoayuda* (piano calmado, 11 %), *Novela* (ambiente 20 % con algo de música y ducking) y *Fantasía cinemática* (escena *Batalla épica* por defecto, 25 %, efectos, realce y ducking). El perfil ajusta volúmenes y efectos, mientras la escena pone los sonidos (si la nota no tiene escena propia, suena la del perfil). Prioridad: elegido en el panel para la nota > frontmatter `vocalis-perfil: fantasía` > regla de carpeta (con perfil opcional) > perfil por defecto (Ajustes).
+  - **Efectos según el texto**: en *Fantasía cinemática* suena un efecto corto cuando una frase menciona una acción clara (trueno, espadas, rugido, galope, puerta que cruje, campana, hechizo… unos 40 efectos), en el momento estimado de la palabra y como máximo uno cada 20 s; un diccionario en español e inglés evita sentidos figurados («tormenta de ideas», «golpe de suerte»). En cualquier perfil puedes usar marcas manuales: `%%sfx: trueno%%` (suena ahí, en la frase o al empezar la siguiente) y `%%sfx: no%%` (apaga los automáticos en esa nota).
+  - **Realce de capítulo**: al leer un título de capítulo (el nivel de título que se repite) suena un golpe orquestal y la música sube +4 dB durante unos segundos.
+  - **Ducking**: con *Novela* y *Fantasía cinemática* el fondo baja −6 dB mientras habla la voz y vuelve a subir en las pausas entre párrafos y en los títulos.
+  - Paquete opcional `ambience-2026.12-2` (~47 MB) instalado desde `vocalis-setup.cmd`: incluye los mismos ambientes y música más los efectos y golpes orquestales (CC0 o CC BY de Freesound). Quien ya tenga sonidos solo repite el instalador; con el paquete anterior los perfiles funcionan sin efectos y Ajustes avisa. Consumo medido (Ryzen 5 4500U, 8 GB): +20 MB de RAM y ~1 % de CPU con fondo, incluso con *Fantasía cinemática*.
 - **Exportar audio por capítulos**:
   - Exporta en WAV la nota completa, el capítulo actual (el que se está leyendo o el del cursor) o los capítulos elegidos en un cuadro con casillas por título. Cada capítulo abarca desde un título (`#`, `##`…) hasta el siguiente de igual o mayor nivel.
   - Guarda los archivos fuera del vault en `Documentos\Vocalis\<nota>\01 - <capítulo>.wav`, más una lista `<nota>.m3u8` en orden (carpeta configurable en Ajustes), para no llenar ni sincronizar el vault.
-  - **Calidad y velocidad**: solo voz en WAV a 22 kHz mono (~2,6 MB/min), o 44,1 kHz estéreo (~10 MB/min) con la opción **Incluir fondo**. El audio sale a velocidad 1.0x (acelerar dentro de Piper degrada la voz; los reproductores del móvil aceleran sin problema).
+  - **Calidad y velocidad**: solo voz en WAV a 22 kHz mono (~2,6 MB/min), o 44,1 kHz estéreo (~10 MB/min) con la opción **Incluir fondo** (incluye todo el perfil: efectos, realce y ducking, para que el WAV suene igual que la lectura). El audio sale a velocidad 1.0x (acelerar dentro de Piper degrada la voz; los reproductores del móvil aceleran sin problema).
   - **Sin cortes ni archivos a medias**: Piper corre con prioridad baja para seguir escuchando mientras exporta (perfil automático: 1 proceso en equipos de hasta 6 núcleos o menos de 16 GB; 2 procesos en equipos mayores, configurable como **Ahorro** / **Máximo** en Ajustes). Se escribe por partes; si se cancela o se cierra Obsidian, no queda ningún archivo a medias. Medido: una nota de 121 frases se exportó en 37 s mientras se leía, sin cortes.
 
 ---
@@ -131,7 +135,7 @@ Vocalis TTS/
 
 *También puedes hacer clic en el icono de volumen en la barra Ribbon izquierda o en el menú contextual del editor. El comando* Abrir panel de Vocalis *muestra el panel lateral.*
 
-- **Botones del panel**: **Fondo** (menú de escenas y volumen) y **Exportar**.
+- **Botones del panel**: **Fondo** (menú de perfiles de lectura, escenas y volumen) y **Exportar**.
 - **Menú contextual sobre una nota**: clic derecho → *Exportar audio con Vocalis…*.
 - **Comandos de exportación**: *Exportar el capítulo actual*, *Elegir capítulos…*, *Exportar la nota completa* y el comando para cancelar la exportación.
 
@@ -201,12 +205,21 @@ Vocalis TTS es posible gracias al trabajo de creadores y proyectos de código ab
   - **LJSpeech**, **Lessac** y **Ryan**: Modelos en inglés de Estados Unidos.
   - Licencias de los datasets según la ficha oficial de cada voz en [Piper Voices](https://huggingface.co/rhasspy/piper-voices): Sharvard, CC BY 3.0; Davefx, CC0; Daniela, CC BY-SA 4.0; LJSpeech, dominio público; Ryan, CC BY-NC-SA 4.0 (no comercial); Lessac, licencia Blizzard 2013 con fines de investigación. Por eso Lessac y Ryan son opcionales y solo se descargan de su fuente oficial.
 - **Motor**: Piper y piper-phonemize (MIT), eSpeak-NG (GPL-3.0) y ONNX Runtime (MIT). Licencias y código fuente en [`vocalis-engine`](https://github.com/Mack-Yilman/vocalis-engine/releases/tag/engine-2023.11.14-2).
-- **Sonidos de fondo**: pistas con licencias libres (CC0, CC BY 3.0/4.0 y dominio público) de Blanket, Freesound, Alexander Nakarada y Scott Buckley. Créditos completos en `CREDITS.md` dentro del paquete y en **Ajustes → Créditos de los sonidos**.
+- **Sonidos de fondo**: pistas con licencias libres (CC0, CC BY 3.0/4.0 y dominio público) de Blanket, Freesound, Scott Buckley y Kevin MacLeod (incompetech.com); los efectos, de autores de Freesound. Créditos completos en `CREDITS.md` dentro del paquete y en **Ajustes → Créditos de los sonidos**.
 - **[Obsidian](https://obsidian.md)**: Plataforma de gestión del conocimiento extensible desarrollada por Dynalist Inc.
 
 ---
 
 ## 🔄 Historial de Versiones
+
+### v1.7.0
+- **Perfiles de lectura** en el botón **Fondo** (*Sin perfil*, *Estudio*, *Autoayuda*, *Novela* y *Fantasía cinemática*): ajustan volúmenes, escena por defecto y efectos, con prioridad por nota, frontmatter (`vocalis-perfil`), regla de carpeta y Ajustes.
+- **Efectos según el texto**: en *Fantasía cinemática* suenan unos 40 efectos cortos en el momento estimado de la palabra (máximo uno cada 20 s), con diccionario en español e inglés que evita sentidos figurados; marcas manuales `%%sfx: trueno%%` y `%%sfx: no%%` en cualquier perfil.
+- **Realce de capítulo y ducking**: golpe orquestal y +4 dB en la música al leer títulos de capítulo; en *Novela* y *Fantasía cinemática* el fondo baja −6 dB mientras habla la voz y vuelve a subir en pausas y títulos.
+- **Exportar con fondo**: incluye todo el perfil (efectos, realce y ducking) para que el WAV suene igual que la lectura.
+- **Panel ordenado**: **Voz**, **Velocidad**, **Fondo** y **Exportar** en una cuadrícula 2×2 de botones iguales (pasan a una columna en paneles muy angostos).
+- **Corrección**: los comentarios de Obsidian (`%%…%%`) ya no se leen en voz alta.
+- **Paquete de sonidos `ambience-2026.12-2`** (~47 MB): añade los efectos y golpes orquestales (CC0 o CC BY de Freesound); quien ya tenga sonidos solo repite el instalador y con el paquete anterior los perfiles funcionan sin efectos (Ajustes avisa).
 
 ### v1.6.0
 - **Fondo sonoro**: botón **Fondo** en el panel con escenas de ambiente y fantasía, volumen (`10`–`40 %`), prioridad por nota, frontmatter (`vocalis-fondo`) y carpeta, además de sonidos propios (`Vocalis/Ambientes`) y mezclador de **escenas propias** en Ajustes.
