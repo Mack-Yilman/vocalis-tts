@@ -19,7 +19,6 @@ if (!/^\d+\.\d+\.\d+$/.test(version || '')) {
   process.exit(1);
 }
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 function setVersion(file) {
   const p = path.join(root, file);
@@ -32,7 +31,7 @@ function setVersion(file) {
 if (step === 'version') {
   setVersion('manifest.json');
   setVersion('package.json');
-  run(npm, ['test'], { shell: true });
+  run('npm test', [], { shell: true }); // npm es un .cmd en Windows: necesita shell (sin argumentos sueltos)
   console.log(`versión ${version} en manifest.json y package.json; npm test ok`);
 } else if (step === 'etiqueta') {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));

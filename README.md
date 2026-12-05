@@ -82,7 +82,7 @@ Potenciado por el motor de síntesis neuronal de código abierto **Rhasspy Piper
   - **Efectos según el texto**: en *Fantasía cinemática* suena un efecto corto cuando una frase menciona una acción clara (trueno, espadas, rugido, galope, puerta que cruje, campana, hechizo… unos 40 efectos), en el momento estimado de la palabra y como máximo uno cada 20 s; un diccionario en español e inglés evita sentidos figurados («tormenta de ideas», «golpe de suerte»). En cualquier perfil puedes usar marcas manuales: `%%sfx: trueno%%` (suena ahí, en la frase o al empezar la siguiente) y `%%sfx: no%%` (apaga los automáticos en esa nota).
   - **Realce de capítulo**: al leer un título de capítulo (el nivel de título que se repite) suena un golpe orquestal y la música sube +4 dB durante unos segundos.
   - **Ducking**: con *Novela* y *Fantasía cinemática* el fondo baja −6 dB mientras habla la voz y vuelve a subir en las pausas entre párrafos y en los títulos.
-  - Paquete opcional `ambience-2026.12-2` (~{PESO} MB) instalado desde `vocalis-setup.cmd`: incluye los mismos ambientes y música más los efectos y golpes orquestales (CC0 o CC BY de Freesound). Quien ya tenga sonidos solo repite el instalador; con el paquete anterior los perfiles funcionan sin efectos y Ajustes avisa. Consumo medido (Ryzen 5 4500U, 8 GB): +20 MB de RAM y ~1 % de CPU con fondo, incluso con *Fantasía cinemática*.
+  - Paquete opcional `ambience-2026.12-2` (~47 MB) instalado desde `vocalis-setup.cmd`: incluye los mismos ambientes y música más los efectos y golpes orquestales (CC0 o CC BY de Freesound). Quien ya tenga sonidos solo repite el instalador; con el paquete anterior los perfiles funcionan sin efectos y Ajustes avisa. Consumo medido (Ryzen 5 4500U, 8 GB): +20 MB de RAM y ~1 % de CPU con fondo, incluso con *Fantasía cinemática*.
 - **Exportar audio por capítulos**:
   - Exporta en WAV la nota completa, el capítulo actual (el que se está leyendo o el del cursor) o los capítulos elegidos en un cuadro con casillas por título. Cada capítulo abarca desde un título (`#`, `##`…) hasta el siguiente de igual o mayor nivel.
   - Guarda los archivos fuera del vault en `Documentos\Vocalis\<nota>\01 - <capítulo>.wav`, más una lista `<nota>.m3u8` en orden (carpeta configurable en Ajustes), para no llenar ni sincronizar el vault.
@@ -219,7 +219,7 @@ Vocalis TTS es posible gracias al trabajo de creadores y proyectos de código ab
 - **Exportar con fondo**: incluye todo el perfil (efectos, realce y ducking) para que el WAV suene igual que la lectura.
 - **Panel ordenado**: **Voz**, **Velocidad**, **Fondo** y **Exportar** en una cuadrícula 2×2 de botones iguales (pasan a una columna en paneles muy angostos).
 - **Corrección**: los comentarios de Obsidian (`%%…%%`) ya no se leen en voz alta.
-- **Paquete de sonidos `ambience-2026.12-2`** (~{PESO} MB): añade los efectos y golpes orquestales (CC0 o CC BY de Freesound); quien ya tenga sonidos solo repite el instalador y con el paquete anterior los perfiles funcionan sin efectos (Ajustes avisa).
+- **Paquete de sonidos `ambience-2026.12-2`** (~47 MB): añade los efectos y golpes orquestales (CC0 o CC BY de Freesound); quien ya tenga sonidos solo repite el instalador y con el paquete anterior los perfiles funcionan sin efectos (Ajustes avisa).
 
 ### v1.6.0
 - **Fondo sonoro**: botón **Fondo** en el panel con escenas de ambiente y fantasía, volumen (`10`–`40 %`), prioridad por nota, frontmatter (`vocalis-fondo`) y carpeta, además de sonidos propios (`Vocalis/Ambientes`) y mezclador de **escenas propias** en Ajustes.

@@ -58,9 +58,9 @@ $voiceSources = @(
 )
 $pluginBase = 'https://github.com/Mack-Yilman/vocalis-tts/releases/latest/download'
 # Sonidos de fondo (opcional): paquete propio con licencias libres, armado en vocalis-engine (ambience/armar.mjs)
-$ambienceVersion = 'ambience-2026.12'
-$ambienceSha = 'ddd0417f26cbb6413d745d5634f54cb43ef397ed8c367197d026dd36fd72db30'
-$ambienceMB = 45
+$ambienceVersion = 'ambience-2026.12-2'
+$ambienceSha = 'a28c647440c8115e0612f0448b3327063565d3cedba49d15c591b7c8d819a77b'
+$ambienceMB = 47
 $ambienceUrls = @("https://github.com/Mack-Yilman/vocalis-engine/releases/download/$ambienceVersion/$ambienceVersion.zip")
 $voices = @{
   es = @{ path = 'es/es_ES/sharvard/medium/es_ES-sharvard-medium'
