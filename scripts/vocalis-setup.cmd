@@ -3,13 +3,15 @@
 rem Vocalis TTS setup: installs the Piper engine and voices into an Obsidian vault.
 rem Double-click to run. No administrator rights needed. Readable text: review it if you wish.
 set "VOCALIS_SELF=%~f0"
+rem Abierto desde PowerShell 7, su PSModulePath impide a Windows PowerShell 5.1 cargar Get-FileHash: vaciarlo restaura el suyo
+set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression (Get-Content -LiteralPath $env:VOCALIS_SELF -Raw -Encoding UTF8)"
 set "VOCALIS_EXIT=%ERRORLEVEL%"
 if not defined VOCALIS_VAULT pause
 exit /b %VOCALIS_EXIT%
 #>
 
-# Sin preguntas (usuarios avanzados): VOCALIS_VAULT=<carpeta del vault> y VOCALIS_LANG=es|en|both
+# Sin preguntas (usuarios avanzados): VOCALIS_VAULT=<carpeta del vault>, VOCALIS_LANG=es|en|both y VOCALIS_AMBIENCE=1|0
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -26,6 +28,7 @@ $T = @{
     fail = 'No se pudo completar la instalación:'; net = 'Comprueba tu conexión a Internet y vuelve a ejecutar el instalador.'
     done = 'Instalación completa. Ya no hace falta Internet para escuchar tus notas.'
     next = 'En Obsidian: activa Vocalis TTS en Plugins de la comunidad y pulsa «Volver a comprobar» en su panel.'
+    amb = '¿Instalar los sonidos de fondo (lluvia, hoguera, música de fantasía...)? s/n'; ambName = 'Sonidos de fondo'
   }
   en = @{
     title = 'Vocalis TTS setup'; noWin = 'Vocalis TTS only works on 64-bit Windows.'
@@ -37,6 +40,7 @@ $T = @{
     fail = 'The installation could not be completed:'; net = 'Check your internet connection and run the installer again.'
     done = 'Setup complete. You no longer need internet to listen to your notes.'
     next = 'In Obsidian: enable Vocalis TTS in Community plugins and press "Check again" in its panel.'
+    amb = 'Install the background sounds (rain, campfire, fantasy music...)? y/n'; ambName = 'Background sounds'
   }
 }[$ui]
 
@@ -53,6 +57,11 @@ $voiceSources = @(
   'https://github.com/Mack-Yilman/vocalis-engine/releases/download/voices-b4e358ff/{file}'
 )
 $pluginBase = 'https://github.com/Mack-Yilman/vocalis-tts/releases/latest/download'
+# Sonidos de fondo (opcional): paquete propio con licencias libres, armado en vocalis-engine (ambience/armar.mjs)
+$ambienceVersion = 'ambience-2026.12'
+$ambienceSha = 'ddd0417f26cbb6413d745d5634f54cb43ef397ed8c367197d026dd36fd72db30'
+$ambienceMB = 45
+$ambienceUrls = @("https://github.com/Mack-Yilman/vocalis-engine/releases/download/$ambienceVersion/$ambienceVersion.zip")
 $voices = @{
   es = @{ path = 'es/es_ES/sharvard/medium/es_ES-sharvard-medium'
           onnx = '40febfb1679c69a4505ff311dc136e121e3419a13a290ef264fdf43ddedd0fb1'
@@ -129,6 +138,38 @@ function Select-Languages {
   switch ($choice) { 'es' { return @('es') } 'en' { return @('en') } default { return @('es', 'en') } }
 }
 
+function Select-Ambience {
+  if ($env:VOCALIS_AMBIENCE) { return $env:VOCALIS_AMBIENCE -match '^(1|s|si|sí|y|yes|true)$' }
+  $answer = (Read-Host "$($T.amb) (~$ambienceMB MB) [s]").Trim().ToLower()
+  return (-not $answer) -or ($answer -match '^(s|si|sí|y|yes|1)$')
+}
+
+# Sustituye la carpeta ambience/ de una vez; si algo falla, restaura la anterior
+function Install-Ambience($plugin) {
+  $zip = Join-Path $env:TEMP "vocalis-ambience-$PID.zip"
+  $unzipped = Join-Path $env:TEMP "vocalis-ambience-$PID"
+  $target = Join-Path $plugin 'ambience'
+  $old = "$target.old"
+  try {
+    Install-Verified $ambienceUrls $ambienceSha $zip
+    Expand-Archive -LiteralPath $zip -DestinationPath $unzipped -Force
+    if (-not (Test-Path -LiteralPath (Join-Path $unzipped 'scenes.json'))) { throw $T.nofile }
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
+    if (Test-Path -LiteralPath $target) { Rename-Item -LiteralPath $target -NewName (Split-Path $old -Leaf) }
+    try {
+      Copy-Item -LiteralPath $unzipped -Destination $target -Recurse -Force
+    } catch {
+      Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+      if (Test-Path -LiteralPath $old) { Rename-Item -LiteralPath $old -NewName (Split-Path $target -Leaf) }
+      throw
+    }
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
+  } finally {
+    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $unzipped -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}
+
 # Sustituye el motor de una vez y conserva las voces; si algo falla, restaura el anterior
 function Install-Engine($plugin, $piper) {
   $zip = Join-Path $env:TEMP "vocalis-piper-$PID.zip"
@@ -170,6 +211,7 @@ try {
   $vault = Select-Vault
   if (-not (Test-Path -LiteralPath $vault)) { throw "$($T.bad) $vault" }
   $languages = Select-Languages
+  $wantAmbience = Select-Ambience
 
   $plugin = Join-Path $vault '.obsidian\plugins\vocalis-tts'
   $piper = Join-Path $plugin 'piper'
@@ -188,17 +230,30 @@ try {
 
   # Marca de versión. Sin marca, un piper.exe existente es de 2023.11.14-2, la única versión distribuida hasta 1.4.0
   $installedEngine = $null
+  $installedAmbience = $null
   if (Test-Path -LiteralPath $markFile) {
-    try { $installedEngine = (Get-Content -LiteralPath $markFile -Raw -Encoding UTF8 | ConvertFrom-Json).engine } catch { }
+    try {
+      $previous = Get-Content -LiteralPath $markFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      $installedEngine = $previous.engine
+      $installedAmbience = $previous.ambience
+    } catch { }
   }
   $hasExe = Test-Path -LiteralPath (Join-Path $piper 'piper.exe')
   if ($hasExe -and -not $installedEngine) { $installedEngine = '2023.11.14-2' }
+
+  # Sin BOM: el plugin lee este archivo con JSON.parse. Se escribe tras cada paso para no perderla si otro falla
+  function Write-Mark {
+    $markData = @{ bundle = $bundle; engine = $engineVersion }
+    if ($installedAmbience -and (Test-Path -LiteralPath (Join-Path $plugin 'ambience\scenes.json'))) { $markData.ambience = $installedAmbience }
+    [IO.File]::WriteAllText($markFile, ($markData | ConvertTo-Json -Compress))
+  }
 
   if ($hasExe -and $installedEngine -eq $engineVersion) {
     Write-Host "$($T.skip): Piper"
   } else {
     Write-Host "$($T.dl) Piper (22 MB)"
     Install-Engine $plugin $piper
+    Write-Mark # Install-Engine reemplaza piper/ y con ella la marca anterior
   }
 
   # Voces: el SHA-256 decide si hay que bajarlas, con o sin marca previa
@@ -218,9 +273,19 @@ try {
     if (-not (Test-Sha $onnx $voice.onnx)) { Install-Verified (& $sources '.onnx') $voice.onnx $onnx }
   }
 
-  # Sin BOM: el plugin lee este archivo con JSON.parse
-  $mark = @{ bundle = $bundle; engine = $engineVersion } | ConvertTo-Json -Compress
-  [IO.File]::WriteAllText($markFile, $mark)
+  # Sonidos de fondo: la marca decide si cambiaron; quien dice «no» conserva lo que ya tenía
+  $hasScenes = Test-Path -LiteralPath (Join-Path $plugin 'ambience\scenes.json')
+  if ($wantAmbience) {
+    if ($hasScenes -and $installedAmbience -eq $ambienceVersion) {
+      Write-Host "$($T.skip): $($T.ambName)"
+    } else {
+      Write-Host "$($T.dl) $($T.ambName) (~$ambienceMB MB)"
+      Install-Ambience $plugin
+      $installedAmbience = $ambienceVersion
+    }
+  }
+
+  Write-Mark
 
   Write-Host ''
   Write-Host $T.done -ForegroundColor Green

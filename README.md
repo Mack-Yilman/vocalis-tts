@@ -73,6 +73,17 @@ Potenciado por el motor de síntesis neuronal de código abierto **Rhasspy Piper
   - 🇺🇸 **LJSpeech Femenina** (`en_US-ljspeech-medium`): Voz por defecto del instalador; dataset de dominio público.
   - 🇺🇸 **Lessac Femenina** (`en_US-lessac-medium`): Voz clara y natural.
   - 🇺🇸 **Ryan Masculina** (`en_US-ryan-medium`): Locución masculina natural.
+- **Fondo sonoro**:
+  - Botón **Fondo** en el panel lateral con menú de escenas (*Apagado*, *Lluvia*, *Tormenta*, *Hoguera*, *Chimenea*, *Viento*, *Arroyo*, *Bosque*, *Noche de verano*, *Olas*, *Cafetería*, *Ciudad*, *Tren*, *Calma (piano)*, *Calma junto al arroyo* y escenas de fantasía: *Bosque élfico*, *Taberna*, *Batalla épica*, *Cueva mística*, *Santuario arcano*, *Solo música épica*) y volumen (`10 %`, `20 %`, `30 %` o `40 %`; `20 %` por defecto).
+  - Cada escena une un ambiente en bucle sin cortes y, en las de fantasía, música instrumental que cambia de tema con fundido. Suena solo mientras se lee; se pausa (suspendiendo el audio) y se detiene con la lectura.
+  - **Prioridad**: escena elegida en el panel para esa nota (se recuerda) > `vocalis-fondo: lluvia` en el frontmatter > escena por carpeta (Ajustes) > escena por defecto.
+  - **Personalización en Ajustes**: escena por defecto, volumen, carpeta del vault con sonidos propios (por defecto `Vocalis/Ambientes`; cada archivo `.ogg`, `.mp3`, `.wav`, `.m4a` o `.flac` aparece como escena), reglas por carpeta y **escenas propias** (mezclador de un ambiente y una música con volumen independiente).
+  - Paquete opcional (~45 MB) instalado desde `vocalis-setup.cmd`. Consumo medido (Ryzen 5 4500U, 8 GB): +20 MB de RAM y <1 % de CPU con fondo.
+- **Exportar audio por capítulos**:
+  - Exporta en WAV la nota completa, el capítulo actual (el que se está leyendo o el del cursor) o los capítulos elegidos en un cuadro con casillas por título. Cada capítulo abarca desde un título (`#`, `##`…) hasta el siguiente de igual o mayor nivel.
+  - Guarda los archivos fuera del vault en `Documentos\Vocalis\<nota>\01 - <capítulo>.wav`, más una lista `<nota>.m3u8` en orden (carpeta configurable en Ajustes), para no llenar ni sincronizar el vault.
+  - **Calidad y velocidad**: solo voz en WAV a 22 kHz mono (~2,6 MB/min), o 44,1 kHz estéreo (~10 MB/min) con la opción **Incluir fondo**. El audio sale a velocidad 1.0x (acelerar dentro de Piper degrada la voz; los reproductores del móvil aceleran sin problema).
+  - **Sin cortes ni archivos a medias**: Piper corre con prioridad baja para seguir escuchando mientras exporta (perfil automático: 1 proceso en equipos de hasta 6 núcleos o menos de 16 GB; 2 procesos en equipos mayores, configurable como **Ahorro** / **Máximo** en Ajustes). Se escribe por partes; si se cancela o se cierra Obsidian, no queda ningún archivo a medias. Medido: una nota de 121 frases se exportó en 37 s mientras se leía, sin cortes.
 
 ---
 
@@ -120,13 +131,17 @@ Vocalis TTS/
 
 *También puedes hacer clic en el icono de volumen en la barra Ribbon izquierda o en el menú contextual del editor. El comando* Abrir panel de Vocalis *muestra el panel lateral.*
 
+- **Botones del panel**: **Fondo** (menú de escenas y volumen) y **Exportar**.
+- **Menú contextual sobre una nota**: clic derecho → *Exportar audio con Vocalis…*.
+- **Comandos de exportación**: *Exportar el capítulo actual*, *Elegir capítulos…*, *Exportar la nota completa* y el comando para cancelar la exportación.
+
 ---
 
 ## 🚀 Instalación y Despliegue en Obsidian
 
 ### Opción 1: Instalador (recomendada)
 1. Instala y activa **Vocalis TTS** desde *Plugins de la comunidad*.
-2. Descarga [`vocalis-setup.cmd`](https://github.com/Mack-Yilman/vocalis-tts/releases/latest/download/vocalis-setup.cmd) (también desde el botón del panel del plugin) y ábrelo con doble clic. Elige tu vault y tus voces: Sharvard (español), LJSpeech (inglés) o ambas.
+2. Descarga [`vocalis-setup.cmd`](https://github.com/Mack-Yilman/vocalis-tts/releases/latest/download/vocalis-setup.cmd) (también desde el botón del panel del plugin) y ábrelo con doble clic. Elige tu vault, tus voces (Sharvard en español, LJSpeech en inglés o ambas) y si quieres instalar el paquete opcional de sonidos de fondo (~45 MB, pregunta `s/n`; sin preguntas con `VOCALIS_AMBIENCE=1`).
 3. Pulsa **Volver a comprobar** en el panel. No hace falta reiniciar Obsidian.
 
 El instalador no está firmado, así que Windows puede avisar: pulsa *Más información → Ejecutar de todos modos*. Es texto legible, por si quieres revisarlo. El plugin no descarga nada por sí mismo, porque las normas de Obsidian no permiten que un plugin instale sus dependencias.
@@ -166,10 +181,10 @@ Luego ejecuta `install-to-vault.ps1`: copia al vault los modelos que falten. El 
 
 ## 🔒 Uso de Red y Archivos Fuera del Vault
 
-- **Red**: el plugin no usa la red. Solo el instalador y `download-voice.ps1` descargan, una vez, el motor desde GitHub (`rhasspy/piper`) y las voces desde Hugging Face (`rhasspy/piper-voices`), porque pesan demasiado para distribuirse con el plugin. Si esas fuentes no responden, el instalador usa copias idénticas de [`vocalis-engine`](https://github.com/Mack-Yilman/vocalis-engine), y cada archivo debe coincidir con un SHA-256 fijo.
+- **Red**: el plugin sigue sin usar la red. Solo el instalador y `download-voice.ps1` descargan, una vez, el motor desde GitHub (`rhasspy/piper`) y las voces desde Hugging Face (`rhasspy/piper-voices`), porque pesan demasiado para distribuirse con el plugin. Si esas fuentes no responden, el instalador usa copias idénticas de [`vocalis-engine`](https://github.com/Mack-Yilman/vocalis-engine). El paquete opcional de sonidos de fondo solo existe en [`vocalis-engine`](https://github.com/Mack-Yilman/vocalis-engine) y se descarga únicamente si respondes que sí. Cada archivo debe coincidir con un SHA-256 fijo.
 - **Actualizaciones**: nada se actualiza solo. Cuando se publica una actualización probada, Ajustes lo indica y basta con repetir el instalador, que cambia solo lo necesario.
 - **Vigilante del repositorio**: una tarea semanal de GitHub Actions comprueba estas fuentes y abre un issue si hay novedades. No se ejecuta en tu equipo.
-- **Archivos fuera del vault**: durante la lectura se escriben audios breves en la carpeta temporal del sistema, que se borran al instante, y se ejecuta el `piper.exe` configurado.
+- **Archivos fuera del vault**: durante la lectura se escriben audios breves en la carpeta temporal del sistema, que se borran al instante, y se ejecuta el `piper.exe` configurado. Al exportar audio, se escriben archivos WAV y M3U8 fuera del vault, en la carpeta elegida (por defecto `Documentos\Vocalis`).
 
 ---
 
@@ -186,11 +201,18 @@ Vocalis TTS es posible gracias al trabajo de creadores y proyectos de código ab
   - **LJSpeech**, **Lessac** y **Ryan**: Modelos en inglés de Estados Unidos.
   - Licencias de los datasets según la ficha oficial de cada voz en [Piper Voices](https://huggingface.co/rhasspy/piper-voices): Sharvard, CC BY 3.0; Davefx, CC0; Daniela, CC BY-SA 4.0; LJSpeech, dominio público; Ryan, CC BY-NC-SA 4.0 (no comercial); Lessac, licencia Blizzard 2013 con fines de investigación. Por eso Lessac y Ryan son opcionales y solo se descargan de su fuente oficial.
 - **Motor**: Piper y piper-phonemize (MIT), eSpeak-NG (GPL-3.0) y ONNX Runtime (MIT). Licencias y código fuente en [`vocalis-engine`](https://github.com/Mack-Yilman/vocalis-engine/releases/tag/engine-2023.11.14-2).
+- **Sonidos de fondo**: pistas con licencias libres (CC0, CC BY 3.0/4.0 y dominio público) de Blanket, Freesound, Alexander Nakarada y Scott Buckley. Créditos completos en `CREDITS.md` dentro del paquete y en **Ajustes → Créditos de los sonidos**.
 - **[Obsidian](https://obsidian.md)**: Plataforma de gestión del conocimiento extensible desarrollada por Dynalist Inc.
 
 ---
 
 ## 🔄 Historial de Versiones
+
+### v1.6.0
+- **Fondo sonoro**: botón **Fondo** en el panel con escenas de ambiente y fantasía, volumen (`10`–`40 %`), prioridad por nota, frontmatter (`vocalis-fondo`) y carpeta, además de sonidos propios (`Vocalis/Ambientes`) y mezclador de **escenas propias** en Ajustes.
+- **Exportar audio por capítulos**: botón **Exportar**, menú contextual (*Exportar audio con Vocalis…*) y comandos para exportar el capítulo actual, elegir capítulos, exportar la nota completa o cancelar.
+- **Exportación fuera del vault**: genera WAV (22 kHz mono o 44,1 kHz estéreo con fondo) a 1.0x y lista `.m3u8` en `Documentos\Vocalis\<nota>`, por partes y con prioridad baja para seguir leyendo sin cortes.
+- **Paquete opcional de sonidos** (~45 MB) en `vocalis-setup.cmd` (`VOCALIS_AMBIENCE=1` sin preguntas) con atribución en `CREDITS.md` y en Ajustes.
 
 ### v1.5.0
 - **Instalador con respaldo**: si una fuente oficial no responde, usa copias idénticas de [`vocalis-engine`](https://github.com/Mack-Yilman/vocalis-engine), con el mismo SHA-256.

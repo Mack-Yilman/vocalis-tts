@@ -297,3 +297,94 @@
   background-color: rgba(var(--interactive-accent-rgb, 120, 100, 240), 0.30);
   border-radius: 3px;
 }
+
+/* --- Fondo sonoro y exportación (1.6.0) --- */
+.vocalis-chips {
+  flex-wrap: wrap;
+}
+
+.vocalis-export {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: var(--size-4-2, 8px);
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.vocalis-export-icon {
+  display: flex;
+  flex-shrink: 0;
+  --icon-size: 14px;
+}
+
+.vocalis-export-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vocalis-export .vocalis-export-cancel {
+  flex-shrink: 0;
+  padding: 2px;
+  --icon-size: 14px;
+}
+
+/* --- Cuadro de exportación --- */
+.vocalis-export-list {
+  max-height: 45vh;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 6px);
+  padding: var(--size-2-2, 4px);
+}
+
+.vocalis-export-list.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.vocalis-export-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2, 8px);
+  padding: 4px 6px;
+  padding-left: calc(var(--vocalis-indent, 0) * 18px + 6px);
+  border-radius: var(--radius-s, 4px);
+  cursor: pointer;
+}
+
+.vocalis-export-row:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.vocalis-export-row-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vocalis-export-row-count {
+  flex-shrink: 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Ajustes de fondo sonoro --- */
+.vocalis-scene-mixer-row {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 6px);
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  margin-bottom: var(--size-4-2, 8px);
+}
+
+.vocalis-scene-rule {
+  border: none;
+  padding: 6px 0;
+}
