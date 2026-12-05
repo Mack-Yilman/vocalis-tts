@@ -125,6 +125,26 @@ const STRINGS = {
     panelExportChip: 'Exportar capítulos o la nota a audio',
     panelExportText: 'Exportar',
     panelSceneChip: 'Fondo sonoro: elegir escena y volumen',
+    chipVoiceLabel: 'Voz',
+    chipSpeedLabel: 'Velocidad',
+    chipSceneLabel: 'Fondo',
+    chipExportLabel: 'Exportar',
+    chipExportValue: 'Elegir capítulos',
+    sceneChipValue: '{profile} · {scene}',
+    profileNone: 'Sin perfil',
+    profileEstudio: 'Estudio',
+    profileAutoayuda: 'Autoayuda',
+    profileNovela: 'Novela',
+    profileFantasia: 'Fantasía cinemática',
+    sceneMenuProfiles: 'Perfiles de lectura',
+    sceneMenuScenes: 'Escenas',
+    sceneFromProfile: 'La del perfil',
+    settingsProfileName: 'Perfil por defecto',
+    settingsProfileDesc: 'Perfil que se usa si la nota o su carpeta no tienen otro. Puedes fijarlo en una nota con vocalis-perfil: fantasía en el frontmatter.',
+    settingsProfileKeep: 'Usar el perfil por defecto',
+    settingsSfxHint: 'Los efectos automáticos solo suenan con el perfil de fantasía. Puedes forzar uno con %%sfx: trueno%% en la nota o apagarlos todos con %%sfx: no%%.',
+    settingsPackOutdated: 'Tu paquete de sonidos es anterior y no incluye efectos. Vuelve a ejecutar el instalador para actualizarlo; mientras tanto, los perfiles funcionan igual pero sin efectos.',
+    noticeSfxMissing: 'El efecto «{id}» no está en tu paquete de sonidos.',
     sceneGetPack: 'Instalar sonidos de fondo…',
     sceneOff: 'Apagado',
     sceneVolumeItem: 'Volumen del fondo: {percent} %',
@@ -275,6 +295,26 @@ const STRINGS = {
     panelExportChip: 'Export chapters or note to audio',
     panelExportText: 'Export',
     panelSceneChip: 'Background sound: choose scene and volume',
+    chipVoiceLabel: 'Voice',
+    chipSpeedLabel: 'Speed',
+    chipSceneLabel: 'Background',
+    chipExportLabel: 'Export',
+    chipExportValue: 'Choose chapters',
+    sceneChipValue: '{profile} · {scene}',
+    profileNone: 'No profile',
+    profileEstudio: 'Study',
+    profileAutoayuda: 'Self-help',
+    profileNovela: 'Novel',
+    profileFantasia: 'Cinematic fantasy',
+    sceneMenuProfiles: 'Reading profiles',
+    sceneMenuScenes: 'Scenes',
+    sceneFromProfile: 'From profile',
+    settingsProfileName: 'Default profile',
+    settingsProfileDesc: 'Profile used when a note or its folder has none set. You can set it per note with vocalis-perfil: fantasía in the frontmatter.',
+    settingsProfileKeep: 'Use default profile',
+    settingsSfxHint: 'Automatic sound effects only play with the Fantasy profile. You can force one with %%sfx: trueno%% in the note or turn them all off with %%sfx: no%%.',
+    settingsPackOutdated: 'Your sound pack is outdated and has no sound effects. Run the installer again to update it; profiles still work normally without effects.',
+    noticeSfxMissing: 'The effect "{id}" is not in your sound pack.',
     sceneGetPack: 'Install background sounds…',
     sceneOff: 'Off',
     sceneVolumeItem: 'Background volume: {percent}%',
@@ -385,6 +425,8 @@ const DEFAULT_SETTINGS = {
   sceneDefault: 'off',
   sceneVolume: 0.2,
   sceneByNote: {}, // { [filePath]: clave } elegido en el panel; sigue a la nota como progress
+  profileDefault: 'none', // Perfil de lectura: none | estudio | autoayuda | novela | fantasia
+  profileByNote: {}, // { [filePath]: perfil } elegido en el panel
   folderScenes: [], // [{ folder, scene }]
   customScenes: [], // [{ id, name, ambience: 'pack:<id>' | null, music: 'pack:<id>' | 'user:<ruta>' | null, ambienceGain, musicGain }]
   userSoundsFolder: 'Vocalis/Ambientes',
@@ -603,6 +645,255 @@ function defaultExportDir() {
   return path.join(!fs.existsSync(docs) && fs.existsSync(oneDrive) ? oneDrive : docs, 'Vocalis');
 }
 
+// --- MODO CINEMÁTICO ---
+// Perfiles por tipo de lectura: el perfil fija volúmenes, efectos, realce y ducking; la escena pone los sonidos.
+// scene: la que suena si la nota no tiene una propia; music: multiplica la música de la escena (0 = sin música)
+const PROFILES = {
+  estudio: { scene: 'pack:lluvia', volume: 0.15, music: 0, sfx: false, stinger: false, duck: false },
+  autoayuda: { scene: 'pack:calma', volume: 0.11, music: 1, sfx: false, stinger: false, duck: false },
+  novela: { scene: 'pack:hoguera', volume: 0.2, music: 0.5, sfx: false, stinger: false, duck: true },
+  fantasia: { scene: 'pack:batalla', volume: 0.25, music: 0.6, sfx: true, stinger: true, duck: true }
+};
+// Sin perfil: como la 1.6.0, más las marcas %%sfx%% que el usuario escribió a mano
+const NO_PROFILE = { scene: null, volume: null, music: 1, sfx: false, stinger: false, duck: false };
+const PROFILE_KEYS = ['none', 'estudio', 'autoayuda', 'novela', 'fantasia'];
+const PROFILE_NAMES = { none: 'profileNone', estudio: 'profileEstudio', autoayuda: 'profileAutoayuda', novela: 'profileNovela', fantasia: 'profileFantasia' };
+const profileName = (key) => t(PROFILE_NAMES[key] || 'profileNone');
+const DUCK_GAIN = 0.5; // −6 dB mientras habla la voz
+const DUCK_DOWN_S = 0.3;
+const DUCK_UP_S = 1.5;
+const SFX_COOLDOWN_S = 20; // Entre efectos automáticos; las marcas no esperan
+const STINGER_BOOST = 1.58; // +4 dB de música en el realce de capítulo
+const STINGER_HOLD_S = 6;
+
+// Diccionario de efectos automáticos (criterio moderado: acciones claras). Cada entrada es un fragmento de regex
+// sin límites de palabra (los pone sfxCue). Las trampas («tormenta de ideas») se excluyen con lookahead.
+const SFX_WORDS = {
+  'aleteo': {
+    es: ['alete(?:o|os|ó|aba|aron|ando)', 'batir\\s+de\\s+alas', '(?:bati(?:ó|eron)|agit(?:ó|aron))\\s+(?:las|sus)\\s+alas'],
+    en: ['flapp(?:ed|ing)\\s+(?:of\\s+)?wings?', 'wings?\\s+(?:flapp(?:ed|ing)|flutter(?:ed|ing)|beat(?:ing)?)', 'flutter(?:s|ed|ing)?\\s+of\\s+wings', 'beat(?:ing)?\\s+of\\s+(?:heavy\\s+)?wings']
+  },
+  'aullido': {
+    es: ['aullid(?:o|os)(?!\\s+de(?:l)?\\s+(?:viento|dolor))', 'aull(?:ó|aron|aba|aban|ando)(?!\\s+el\\s+viento)', '(?:lobo|lobos|perro|coyote|bestia)\\s+aull(?:ó|aba|aron|aban)'],
+    en: ['howl(?:s|ed|ing)?(?!\\s+(?:of\\s+(?:the\\s+)?wind|with\\s+laughter|in\\s+pain))', '(?:wolf|wolves|hound|coyote)\\s+howl(?:ed|ing)?']
+  },
+  'cadenas': {
+    es: ['cadenas?\\s+(?:arrastr(?:aban|aron)|tintine(?:aban|aron)|son(?:aban|aron)|entrechoc(?:aban|aron)|cruj(?:ían|ieron))', '(?:arrastr(?:ó|aba|aron)|sacudi(?:ó|eron))\\s+(?:las|sus)\\s+cadenas', 'tintineo\\s+de\\s+(?:cadenas|grilletes)', 'grilletes?\\s+(?:son(?:aron|aban)|chirri(?:aron|aban))'],
+    en: ['chains?\\s+(?:rattl(?:ed|ing)|clank(?:ed|ing)|clink(?:ed|ing)|dragged)', 'rattl(?:e|ed|ing)\\s+of\\s+chains', 'clank(?:ing)?\\s+of\\s+(?:chains|shackles|irons)', 'shackles?\\s+(?:rattl(?:ed|ing)|clanked)']
+  },
+  'campana': {
+    es: ['(?:ta[nñ](?:ió|ía|eron)|son(?:ó|aba|aron)|repic(?:ó|aba|aron)|dobl(?:ó|aba|aron))\\s+(?:la|las)\\s+campanas?', '(?:la|las)\\s+campanas?\\s+(?:ta[nñ](?:ía|eron|ió)|son(?:ó|aba|aron)|repic(?:ó|aba|aron)|dobl(?:ó|aba|aron))', 'campanad(?:a|as)(?!\\s+de\\s+(?:alerta|atenci[oó]n))', 'ta[nñ]id(?:o|os)(?:\\s+de\\s+(?:la\\s+)?campana)?'],
+    en: ['bell(?:s)?\\s+(?:toll(?:ed|ing)?|rang|ring(?:ing)?|chim(?:ed|ing))', '(?:toll(?:ed|ing)?|ring(?:ing)?|chim(?:ed|ing))\\s+of\\s+(?:the\\s+)?bell(?:s)?', 'church\\s+bell(?:s)?', 'bell\\s+tower\\s+(?:rang|tolled)']
+  },
+  'cerradura': {
+    es: ['(?:gir(?:ó|aba|aron)|meti(?:ó|eron))\\s+la\\s+llave\\s+en\\s+la\\s+cerradura', '(?:la\\s+)?cerradura\\s+(?:chasque(?:ó|aba)|cedi(?:ó|a)|hizo\\s+clic|se\\s+abri(?:ó|a))', '(?:abri(?:ó|eron)|ech(?:ó|aron))\\s+el\\s+cerrojo', 'pestillo\\s+(?:corri(?:ó|a)|chasque(?:ó|aba))'],
+    en: ['(?:turned|twisted)\\s+the\\s+key\\s+in\\s+the\\s+lock', 'lock\\s+(?:click(?:ed|ing)?|snapped|turned)', '(?:slid|drew|shot)\\s+the\\s+(?:bolt|latch)', 'deadbolt\\s+(?:clicked|snapped)']
+  },
+  'chapoteo': {
+    es: ['chapote(?:o|os|ó|aba|aron|ando)', 'salpic(?:ó|aron|aba|aban)', '(?:cay(?:ó|eron)|salt(?:ó|aron))\\s+al\\s+agua'],
+    en: ['splash(?:es|ed|ing)?(?!\\s+(?:of\\s+color|page|screen))', 'splatter(?:ed|ing)?\\s+(?:in\\s+the\\s+water|puddle)', 'slosh(?:ed|ing)?\\s+(?:through|in)\\s+(?:the\\s+)?(?:water|mud|puddle)']
+  },
+  'choque-espadas': {
+    es: ['(?:chocaron|cruzaron|entrechocaron)\\s+(?:las|sus)?\\s*espadas', 'choque\\s+de\\s+(?:espadas|aceros|hojas)', '(?:aceros|espadas|hojas)\\s+(?:chocaron|crujieron|chispearon|resonaron)', '(?:par(?:ó|aba)|desvi(?:ó|aba))\\s+(?:el\\s+(?:golpe|tajo)|la\\s+estocada)\\s+con\\s+(?:su|la)\\s+espada'],
+    en: ['(?:swords?|blades?|steel)\\s+(?:clash(?:ed|ing)?|clang(?:ed|ing)?|crossed|met|rang)', 'clash(?:ing)?\\s+of\\s+(?:swords|blades|steel)', 'parr(?:y|ied|ying)\\s+(?:the\\s+)?(?:blow|strike|blade|thrust)', 'ring(?:ing)?\\s+of\\s+crossing\\s+blades']
+  },
+  'cristal-rompe': {
+    es: ['(?:se\\s+)?(?:rompi(?:ó|eron)|quebr(?:ó|aron)|estall(?:ó|aron)|hizo\\s+a[nñ]icos)\\s+(?:el|un|los)\\s+(?:cristal(?:es)?|vidrio(?:s)?|ventana(?:s)?|espejo)', '(?:cristal(?:es)?|vidrio(?:s)?|espejo)\\s+(?:se\\s+)?(?:rompi(?:ó|eron)|quebr(?:ó|aron)|estall(?:ó|aron)|cay(?:ó|eron)\\s+en\\s+pedazos)', 'estallido\\s+de\\s+(?:cristales|vidrios)'],
+    en: ['(?:glass|window|mirror)\\s+(?:shatter(?:ed|ing)?|brok(?:e|en)|smash(?:ed|ing)?|crash(?:ed|ing)?)', '(?:shatter(?:ed|ing)?|brok(?:e|en)|smash(?:ed|ing)?)\\s+(?:the\\s+)?(?:glass|window|mirror)', 'sound\\s+of\\s+(?:shattering|breaking)\\s+glass']
+  },
+  'cuerno-guerra': {
+    es: ['cuerno\\s+de\\s+(?:guerra|batalla|caza)', '(?:son(?:ó|aron|aba)|reson(?:ó|aron|aba)|sopl(?:ó|aron|aba))\\s+(?:el|un)\\s+cuerno', 'toque\\s+de\\s+cuerno'],
+    en: ['(?:war|battle|hunting)\\s+horn(?:s)?', 'horn\\s+(?:sounded|blew|blasted|echoed)', '(?:blew|sounded)\\s+(?:the|a)\\s+horn']
+  },
+  'cuervo': {
+    es: ['graznid(?:o|os)(?:\\s+de\\s+(?:un\\s+)?cuervos?)?', 'grazn(?:ó|aron|aba|aban)', '(?:un|el|los)\\s+cuervos?\\s+(?:grazn(?:ó|aba|aron)|sobrevol(?:ó|aron)|cruz(?:ó|aron))', 'bandada\\s+de\\s+cuervos'],
+    en: ['(?:crow|raven)(?:s)?\\s+(?:caw(?:ed|ing)?|croak(?:ed|ing)?|screeched)', 'caw(?:s|ed|ing)?', 'croak(?:ing)?\\s+of\\s+(?:a\\s+)?(?:raven|crow)', 'murder\\s+of\\s+crows']
+  },
+  'derrumbe': {
+    es: ['derrumb(?:e|es|ó|aron|aba)(?!\\s+(?:emocional|moral|econ[oó]mico|de\\s+la\\s+bolsa|del\\s+gobierno))', 'desprendimiento\\s+de\\s+(?:rocas|tierra|piedras)', '(?:se\\s+)?desplom(?:ó|aron)\\s+(?:el\\s+techo|la\\s+pared|el\\s+muro|la\\s+torre|las\\s+rocas)', 'alud\\s+de\\s+(?:rocas|piedras|nieve)'],
+    en: ['(?:cave-in|landslide|rockslide|avalanche)(?!\\s+of\\s+(?:votes|emails|messages|orders))', '(?:ceiling|wall|roof|tower|cliff|bridge)\\s+(?:collapsed|crumbled|caved\\s+in)', 'crashing\\s+of\\s+(?:rocks|stones|rubble)']
+  },
+  'disparo': {
+    es: ['dispar(?:o|os)(?!\\s+de\\s+(?:salida|los\\s+precios|la\\s+inflaci[oó]n))', 'dispar(?:ó|aron|aba)(?!\\s+los\\s+precios)', 'detonaci[oó]n\\s+de\\s+(?:un\\s+arma|una\\s+pistola|un\\s+rifle|un\\s+tiro)', 'tirote(?:o|os)'],
+    en: ['gunshot(?:s)?', '(?:fired|shot)\\s+(?:a|the|his|her)\\s+(?:gun|pistol|rifle|shotgun|weapon)', 'bang\\s+of\\s+(?:a\\s+)?(?:gun|pistol|rifle)', 'rifle\\s+(?:cracked|fired|boomed)']
+  },
+  'escudo': {
+    es: ['(?:golpe(?:ó|aron|aba)|impact(?:ó|aron)|choc(?:ó|aron)|estrell(?:ó|aron))\\s+(?:contra|en)\\s+(?:el|su)\\s+escudo', '(?:el|su)\\s+escudo\\s+(?:reson(?:ó|aba)|absorbi(?:ó|a)|detuvo|resist(?:ió|ía))', '(?:alz(?:ó|aron)|levant(?:ó|aron))\\s+(?:el|su|los)\\s+escudos?', 'muro\\s+de\\s+escudos'],
+    en: ['(?:struck|hit|slammed|crashed|banged)\\s+(?:against|into|on)\\s+(?:his|her|the|their)?\\s*shield(?:s)?', 'shield\\s+(?:wall|ring|rang|splintered|blocked)', '(?:raised|locked)\\s+(?:his|her|their|the)?\\s*shields?', 'clang(?:ed|ing)?\\s+(?:against|on)\\s+(?:the\\s+)?shield']
+  },
+  'espada-desenvaina': {
+    es: ['desenvain(?:ó|é|aba|aron|ar)\\s+(?:la|su|una)?\\s*espada', 'desenvain(?:ó|aba|aron)\\s+(?:el\\s+acero|la\\s+hoja|el\\s+sable|la\\s+daga)', 'sac(?:ó|aba|aron)\\s+(?:la|su)\\s+espada\\s+de\\s+la\\s+vaina', 'desnud(?:ó|aba)\\s+(?:el\\s+acero|la\\s+hoja|su\\s+espada)'],
+    en: ['(?:drew|drawn|unsheath(?:e|ed|ing)|pull(?:ed|ing))\\s+(?:his|her|their|the|a)?\\s*(?:sword|blade|steel)(?:\\s+from\\s+(?:its|the)\\s+scabbard)?', 'unsheath(?:e|ed|ing)\\s+(?:a|the|his|her)?\\s*(?:sword|blade|dagger)', 'blade\\s+(?:slid|slipped)\\s+from\\s+(?:its|the)\\s+(?:scabbard|sheath)']
+  },
+  'explosion': {
+    es: ['explosi[oó]n(?!\\s+(?:demogr[aá]fica|cultural|creativa|de\\s+(?:color|sabores|alegr[ií]a|emociones|datos)))', 'estall(?:ó|aron|aba)(?!\\s+(?:en\\s+(?:risas|llanto|aplausos|lágrimas|júbilo)|la\\s+(?:guerra|huelga|crisis)))', 'deton(?:ó|aron|aba)(?!\\s+(?:una\\s+crisis|el\\s+debate|la\\s+pol[eé]mica))', 'vol(?:ó|aron)\\s+por\\s+los\\s+aires'],
+    en: ['(?<!(?:population|data|price|information)\\s)explosion(?:s)?(?!\\s+of\\s+(?:color|flavor|joy|emotion|data|population|creativity))', 'explod(?:e|ed|ing)(?!\\s+(?:with\\s+(?:laughter|joy|anger)|in\\s+popularity))', 'detonat(?:e|ed|ing|ion)', 'blast\\s+(?:shook|shattered|rocked|ripped)']
+  },
+  'flecha': {
+    es: ['(?:dispar(?:ó|aron|aba)|solt(?:ó|aron|aba)|lanz(?:ó|aron|aba))\\s+(?:una|la)?\\s*flecha', '(?:una|la)\\s+flecha\\s+(?:silb(?:ó|aba)|vol(?:ó|aba)|surc(?:ó|aba)|se\\s+clav(?:ó|aba)|atraves(?:ó|aba))', 'lluvia\\s+de\\s+flechas', 'saeta(?:s)?\\s+(?:silb(?:ó|aron|aba)|vol(?:ó|aron))'],
+    en: ['arrow(?:s)?\\s+(?:flew|whistled|hissed|struck|pierced|rained|sped)', '(?:loosed|fired|shot|let\\s+fly)\\s+(?:an|the)?\\s*arrow(?:s)?', 'hail\\s+of\\s+arrows', 'twang\\s+of\\s+(?:a|the)\\s+bowstring']
+  },
+  'fuego-enciende': {
+    es: ['(?:encendi(?:ó|eron|a)|prendi(?:ó|eron|a)|aviv(?:ó|aron|a))\\s+(?:el\\s+fuego|la\\s+hoguera|la\\s+fogata|las\\s+llamas|la\\s+antorcha)', '(?:el\\s+fuego|la\\s+hoguera|la\\s+llama)\\s+(?:prendi(?:ó|a)|crepit(?:ó|aba)|estall(?:ó|aba)|cobr(?:ó|aba)\\s+vida)', 'crepit(?:ó|aba|aron)\\s+(?:el\\s+fuego|la\\s+hoguera|la\\s+le[nñ]a)'],
+    en: ['(?:lit|lighted|kindled|ignited|sparked)\\s+(?:a|the)?\\s*(?:fire|campfire|bonfire|torch|flames?)', '(?:fire|flames?)\\s+(?:caught|roared\\s+to\\s+life|crackled|flared|erupted)', 'crackl(?:e|ed|ing)\\s+of\\s+(?:the\\s+)?(?:fire|flames)']
+  },
+  'galope': {
+    es: ['galop(?:e|es|ó|aba|aban|aron|ando)(?!\\s+desbocado\\s+de\\s+(?:la\\s+inflaci[oó]n|los\\s+precios))', 'cascos?\\s+(?:golpe(?:aban|aron)|retumb(?:aban|aron)|tron(?:aban|aron))\\s+(?:el\\s+suelo|la\\s+tierra|el\\s+camino)', '(?:cabalg(?:ó|aba|aron)|corri(?:ó|eron))\\s+a\\s+galope', 'trote\\s+de\\s+caballos?'],
+    en: ['gallop(?:s|ed|ing)?(?!\\s+inflation)', 'hooves?\\s+(?:thundered|pounded|drummed|beat)', 'thunder(?:ing)?\\s+of\\s+hooves', '(?:rode|charged)\\s+at\\s+(?:a\\s+)?(?:full\\s+)?gallop']
+  },
+  'golpe': {
+    es: ['golpe\\s+seco(?!\\s+de\\s+(?:suerte|estado))', '(?:asest(?:ó|aron|aba)|descarg(?:ó|aron|aba)|propin(?:ó|aron|aba))\\s+(?:un|el)\\s+(?:golpe|pu[nñ]etazo|porrazo)', 'impact(?:ó|aron)\\s+con\\s+(?:un\\s+)?estruendo', 'pu[nñ]etazo(?:s)?'],
+    en: ['(?:heavy|dull|sickening|hard)\\s+thud', '(?:landed|delivered|struck)\\s+(?:a|the)\\s+(?:heavy\\s+)?(?:blow|punch)(?!\\s+to\\s+the\\s+economy)', 'thud(?:ded|s)?\\s+(?:against|onto|into)']
+  },
+  'grito': {
+    es: ['grit(?:o|os)(?!\\s+de\\s+(?:guerra|batalla|moda|gol))', 'grit(?:ó|aron|aba|aban)(?!\\s+de\\s+alegr[ií]a)', 'alarid(?:o|os)(?!\\s+de\\s+(?:guerra|batalla))', 'chillid(?:o|os|ó|aron|aba)'],
+    en: ['scream(?:s|ed|ing)?(?!\\s+(?:fans|headlines|for\\s+attention))', 'shriek(?:s|ed|ing)?', 'yell(?:s|ed|ing)?(?!\\s+at\\s+the\\s+screen)']
+  },
+  'grito-guerra': {
+    es: ['grito(?:s)?\\s+de\\s+guerra', 'alarido(?:s)?\\s+de\\s+(?:guerra|batalla|combate)', '(?:rugi(?:ó|eron)|bram(?:ó|aron)|lanz(?:ó|aron))\\s+(?:un\\s+)?grito\\s+de\\s+(?:guerra|batalla|carga)', 'clamor\\s+de\\s+guerra'],
+    en: ['war\\s*cry', 'battle\\s+cry', '(?:roar(?:ed|ing)?|shout(?:ed|ing)?|bellow(?:ed|ing)?)\\s+(?:a\\s+)?(?:war|battle)\\s+cry']
+  },
+  'grunido': {
+    es: ['gru[nñ]id(?:o|os)(?!\\s+de(?:l)?\\s+(?:(?:su|mi|tu)\\s+)?(?:est[oó]mago|tripa|vientre))', 'gru[nñ](?:ó|eron|ía|ían|endo)(?!\\s+(?:su\\s+est[oó]mago|el\\s+est[oó]mago))', 'regru[nñ](?:ó|aba)'],
+    en: ['growl(?:s|ed|ing)?(?!\\s+(?:of\\s+(?:my|his|her|the)\\s+stomach|stomach))', 'snarl(?:s|ed|ing)?', 'grunt(?:s|ed|ing)?(?!\\s+work)']
+  },
+  'hechizo': {
+    es: ['(?:lanz(?:ó|aba|aron)|conjur(?:ó|aba|aron)|pronunci(?:ó|aba|aron)|recit(?:ó|aba|aron))\\s+(?:un|el)?\\s*(?:hechizo|conjuro|sortilegio|encantamiento)', 'hechizo\\s+(?:estall(?:ó|aba)|brill(?:ó|aba)|envolvi(?:ó|a))(?!\\s+de\\s+(?:su\\s+mirada|sus\\s+ojos))', 'conjuro\\s+(?:arcano|antiguo|prohibido)'],
+    en: ['(?:cast(?:ing)?|wove|chanted|uttered|spoke)\\s+(?:a|the|his|her)?\\s*(?:spell|incantation|hex|charm)', 'spell\\s+(?:erupted|flashed|crackled|struck)', 'incantation\\s+(?:echoed|rang|filled)']
+  },
+  'latido': {
+    es: ['latid(?:o|os)(?!\\s+de\\s+la\\s+ciudad)', '(?:su|mi|el)\\s+coraz[oó]n\\s+(?:lati(?:ó|a)|palpit(?:ó|aba)|golpe(?:ó|aba)\\s+(?:en|contra)\\s+(?:el|su)\\s+pecho|retumb(?:ó|aba))', 'pulso\\s+(?:acelerado|retumb(?:ó|aba)\\s+en\\s+sus\\s+sienes)'],
+    en: ['heartbeat(?:s)?(?!\\s+away\\s+from)', '(?:his|her|my|their|the)\\s+heart\\s+(?:pounded|thumped|raced|hammered|beat\\s+fast)', 'thump(?:ing)?\\s+of\\s+(?:his|her|my)\\s+heart']
+  },
+  'lluvia-empieza': {
+    es: ['(?:empez(?:ó|aba|aron)|comenz(?:ó|aba|aron)|rompi(?:ó|a))\\s+a\\s+llover', 'cay(?:ó|eron|endo)\\s+(?:las?\\s+primeras?\\s+gotas?|un\\s+aguacero|la\\s+lluvia)', 'se\\s+desat(?:ó|aba)\\s+(?:la\\s+lluvia|el\\s+aguacero|la\\s+tormenta)', 'aguacero\\s+(?:repentino|súbito|cayó)'],
+    en: ['(?:started|began|starting|beginning)\\s+to\\s+rain', 'rain\\s+(?:started|began|fell|poured|came\\s+down)', 'first\\s+(?:rain)?drops?\\s+fell', '(?:downpour|drizzle)\\s+(?:started|began|fell)']
+  },
+  'multitud': {
+    es: ['(?:la\\s+)?multitud\\s+(?:rugi(?:ó|a)|grit(?:ó|aba)|vitore(?:ó|aba)|murmur(?:ó|aba)|clam(?:ó|aba)|abuche(?:ó|aba))', '(?:el\\s+)?gent[ií]o\\s+(?:rugi(?:ó|a)|grit(?:ó|aba)|murmur(?:ó|aba))', 'murmullo\\s+de\\s+(?:la\\s+)?multitud', 'clamor\\s+de\\s+(?:la\\s+)?multitud'],
+    en: ['(?:the\\s+)?crowd\\s+(?:roared|cheered|chanted|murmured|gasped|booed|shouted)', 'roar\\s+of\\s+the\\s+crowd', 'murmur(?:ing)?\\s+of\\s+the\\s+crowd', 'mob\\s+(?:roared|shouted|surged)']
+  },
+  'ola-rompe': {
+    es: ['(?:las?\\s+)?olas?\\s+(?:romp(?:ía|ían|ieron|ió)|estrell(?:ó|aba|aron)|azot(?:ó|aba|aron)|choc(?:ó|aba|aron))', '(?:rompi(?:ó|eron)|estrell(?:ó|aron))\\s+(?:la|una)\\s+ola', 'oleaje\\s+(?:furioso|bravo|romp(?:ía|iendo))', 'marea\\s+(?:golpe(?:ó|aba)|azot(?:ó|aba))\\s+(?:las?\\s+rocas?|la\\s+costa|el\\s+casco)'],
+    en: ['wave(?:s)?\\s+(?:crash(?:ed|ing)?|brok(?:e|en)|break(?:ing)?|smash(?:ed|ing)?|slamm(?:ed|ing)?)\\s+(?:against|onto|upon|on)', 'crash(?:ing)?\\s+(?:of\\s+the\\s+)?waves?', 'surf\\s+(?:crash(?:ed|ing)?|pounded|roared)', 'breakers?\\s+(?:crash(?:ed|ing)?|roared)']
+  },
+  'oscuridad': {
+    es: ['(?:cay(?:ó|a)|descendi(?:ó|a)|se\\s+cerni(?:ó|a))\\s+la\\s+oscuridad', '(?:sumi(?:ó|eron)|envolvi(?:ó|eron)|trag(?:ó|aron))\\s+en\\s+(?:la|una)\\s+oscuridad\\s+(?:absoluta|total|espesa)', 'tinieblas\\s+(?:cayeron|avanzaron|cubrieron)'],
+    en: ['darkness\\s+(?:fell|descended|swallowed|crept|engulfed|closed\\s+in)', 'plunged\\s+into\\s+(?:total\\s+|pitch\\s+)?darkness', 'pitch\\s+black\\s+darkness']
+  },
+  'portal': {
+    es: ['(?:se\\s+)?abri(?:ó|a|eron)\\s+(?:un|el)\\s+portal(?!\\s+(?:web|de\\s+noticias|inmobiliario|del\\s+edificio))', 'portal\\s+(?:m[aá]gico|dimensional|arcano|oscuro|brillante|se\\s+abri(?:ó|a)|zumb(?:ó|aba))', '(?:cruz(?:ó|aron)|atraves(?:ó|aron))\\s+el\\s+portal(?!\\s+(?:web|de\\s+entrada))'],
+    en: ['portal\\s+(?:open(?:ed|ing)?|swirl(?:ed|ing)?|hummed|glowed|tore\\s+open)', '(?:opened|tore\\s+open|stepped\\s+through)\\s+(?:a|the)\\s+portal(?!\\s+(?:to\\s+the\\s+website|online))', '(?:dimensional|magic(?:al)?|arcane)\\s+portal']
+  },
+  'portazo': {
+    es: ['portaz(?:o|os)', '(?:cerr(?:ó|aron|aba)|azot(?:ó|aron|aba))\\s+la\\s+puerta\\s+(?:de\\s+golpe|con\\s+fuerza|tras\\s+de\\s+s[ií])', 'la\\s+puerta\\s+se\\s+cerr(?:ó|aba)\\s+de\\s+golpe'],
+    en: ['slamm(?:ed|ing)\\s+(?:the|a)\\s+door', '(?:the|a)\\s+door\\s+slamm(?:ed|ing)(?:\\s+shut)?', 'slam\\s+of\\s+(?:the|a)\\s+door']
+  },
+  'puerta-cruje': {
+    es: ['(?:la\\s+)?puerta\\s+(?:cruj(?:ió|ía)|chirri(?:ó|aba)|rechin(?:ó|aba))', '(?:bisagras?|goznes?)\\s+(?:cruj(?:ieron|ían)|chirri(?:aron|aban)|rechin(?:aron|aban))', 'crujid(?:o|os)\\s+de\\s+(?:la\\s+puerta|las\\s+bisagras|madera)'],
+    en: ['door\\s+(?:creak(?:ed|ing)?|groan(?:ed|ing)?|squeak(?:ed|ing)?)', '(?:creak(?:ed|ing)?|squeak(?:ed|ing)?)\\s+(?:open|hinges?)', '(?:rusty\\s+)?hinges?\\s+(?:creak(?:ed|ing)?|squeak(?:ed|ing)?|groan(?:ed|ing)?)']
+  },
+  'puerta-golpe': {
+    es: ['(?:llam(?:ó|aba|aron|é)|toc(?:ó|aba|aron|é)|golpe(?:ó|aba|aron|é))\\s+(?:a|en)\\s+la\\s+puerta', '(?:golpearon|aporrearon|golpe[oó])\\s+la\\s+puerta', 'nudillos\\s+(?:golpearon|tocaron)\\s+(?:la\\s+puerta|la\\s+madera)', 'toc-toc'],
+    en: ['knock(?:ed|ing|s)?\\s+(?:on|at)\\s+the\\s+door', '(?:pounded|banged|rapped|hammered)\\s+(?:on|at)\\s+the\\s+door', 'knock\\s+at\\s+the\\s+door', 'rap\\s+on\\s+the\\s+door']
+  },
+  'relincho': {
+    es: ['relinch(?:o|os|ó|aba|aban|aron|ando)', '(?:el|un)\\s+caballo\\s+(?:resopl(?:ó|aba)|relinch(?:ó|aba))'],
+    en: ['neigh(?:s|ed|ing)?', 'whinn(?:y|ied|ying|ies)', '(?:horse|steed|mare|stallion)\\s+(?:neigh(?:ed|ing)|whinn(?:ied|ying))']
+  },
+  'reloj': {
+    es: ['tic-?tac(?!\\s+de\\s+(?:la\\s+vida|reloj\\s+biol[oó]gico))', '(?:el\\s+)?reloj\\s+(?:marc(?:ó|aba)|dio\\s+las\\s+(?:doce|campanadas)|son(?:ó|aba)|hizo\\s+tic-?tac)(?!\\s+biol[oó]gico)', 'manecillas?\\s+del\\s+reloj\\s+(?:avanz(?:ó|aban|aron)|marcaron)', 'campanadas?\\s+del\\s+reloj'],
+    en: ['tick(?:ing)?\\s+of\\s+(?:the|a)\\s+clock', '(?<!biological\\s)clock\\s+(?:ticked|chimed|struck\\s+(?:twelve|midnight|the\\s+hour))', 'tick-?tock']
+  },
+  'risa-malvada': {
+    es: ['(?:risa|carcajada)\\s+(?:malvada|cruel|siniestra|macabra|fr[ií]a|burlona|helada)', '(?:ri[oó]|solt(?:ó|aba))\\s+(?:una\\s+)?(?:risa|carcajada)\\s+(?:siniestra|malvada|cruel|macabra)', 'carcajada\\s+reson(?:ó|aba)\\s+en\\s+la\\s+(?:oscuridad|penumbra|sala)'],
+    en: ['(?:evil|wicked|cruel|sinister|maniacal|chilling|cold)\\s+laugh(?:ter|ed|ing)?', '(?:cackl(?:e|ed|ing)|snicker(?:ed|ing))\\s+(?:wickedly|cruelly|madly|sinisterly)', 'laughed\\s+(?:wickedly|cruelly|sinisterly|maniacally)']
+  },
+  'rugido': {
+    es: ['rugid(?:o|os)(?!\\s+de(?:l)?\\s+(?:motor|tr[aá]fico|est[oó]mago|multitud))', 'rugi(?:ó|eron|a|an)(?!\\s+(?:el\\s+motor|su\\s+est[oó]mago|la\\s+multitud))', 'bramid(?:o|os)\\s+(?:de\\s+(?:la\\s+bestia|un\\s+le[oó]n|un\\s+drag[oó]n|un\\s+oso))'],
+    en: ['roar(?:s|ed|ing)?(?!\\s+(?:of\\s+(?:the\\s+)?(?:engine|crowd|traffic|laughter)|with\\s+laughter))', '(?:beast|lion|dragon|monster|bear)\\s+roar(?:ed|ing)?']
+  },
+  'siseo': {
+    es: ['sise(?:o|os|ó|aba|aron|ando)', 'silbid(?:o|os)\\s+de\\s+(?:una\\s+)?serpiente', '(?:serpiente|v[ií]bora|cobra)\\s+(?:sise(?:ó|aba)|silb(?:ó|aba))'],
+    en: ['hiss(?:es|ed|ing)?(?!\\s+(?:of\\s+steam))', '(?:snake|serpent|viper)\\s+hiss(?:ed|ing)?']
+  },
+  'tambores-guerra': {
+    es: ['tambores?\\s+de\\s+(?:guerra|batalla)', '(?:redobl(?:ó|aron|aba)|retumb(?:ó|aron|aba)|son(?:ó|aron|aba))\\s+(?:el|los)\\s+tambores?', 'redoble\\s+de\\s+tambores'],
+    en: ['war\\s+drum(?:s)?', 'drums?\\s+(?:of\\s+war|beat(?:ing)?|boomed|rolled|thundered)', 'drumbeat(?:s)?']
+  },
+  'trueno': {
+    es: ['truenos?(?!\\s+de\\s+(?:aplausos|risas))', 'tron(?:ó|aba|aban|aron)(?!\\s+(?:contra|en\\s+su\\s+contra))', 'retumb(?:ó|aba|aban|aron)\\s+(?:el\\s+cielo|en\\s+el\\s+cielo|un\\s+trueno|la\\s+tormenta)', 'estruendo\\s+(?:de(?:l)?\\s+)?trueno'],
+    en: ['thunder(?:s|ed|ing)?(?!\\s+(?:storm\\s+warning|of\\s+applause))', 'thunderclap(?:s)?', 'thunderbolt(?:s)?', 'rumbl(?:e|ed|ing)\\s+(?:of\\s+)?thunder']
+  },
+  'viento-fuerte': {
+    es: ['viento\\s+(?:fuerte|helado|feroz|furioso|cortante|gélido)', '(?:aull(?:ó|aba)|silb(?:ó|aba)|rugi(?:ó|a)|sopl(?:ó|aba))\\s+el\\s+viento', 'el\\s+viento\\s+(?:aull(?:ó|aba)|silb(?:ó|aba)|rugi(?:ó|a)|sopl(?:ó|aba)|azot(?:ó|aba))', 'r[aá]fagas?\\s+de\\s+viento', 'vendaval(?:es)?(?!\\s+(?:de\\s+(?:críticas|emociones|cambios)))'],
+    en: ['(?:howl(?:ed|ing)?|roar(?:ed|ing)?|whistl(?:e|ed|ing))\\s+(?:of\\s+the\\s+)?wind', '(?:strong|fierce|icy|biting|wild|cold)\\s+wind(?:s)?', 'wind\\s+(?:howled|roared|whistled|blew|lashed|whipped)', 'gust(?:s)?\\s+of\\s+wind', 'gale(?:s)?(?!\\s+(?:of\\s+laughter))']
+  }
+};
+
+// Comentarios de Obsidian (%%…%%): no se leen. Se cambian por espacios conservando los saltos de línea (las posiciones
+// no se mueven) y se devuelven las marcas %%sfx: id%% con su posición
+function stripComments(text) {
+  const marks = [];
+  const out = text.replace(/%%([\s\S]*?)%%/g, (whole, inner, index) => {
+    const m = inner.match(/^\s*sfx\s*:\s*([\p{L}\p{N}_-]+)\s*$/iu);
+    if (m) marks.push({ index, id: normalizeName(m[1]) });
+    return whole.replace(/[^\n]/g, ' ');
+  });
+  return { text: out, marks };
+}
+
+const sfxRegexCache = new WeakMap();
+function compileSfx(dict, lang) {
+  let byLang = sfxRegexCache.get(dict);
+  if (!byLang) sfxRegexCache.set(dict, (byLang = {}));
+  if (!byLang[lang]) {
+    byLang[lang] = Object.entries(dict)
+      .filter(([, words]) => words[lang] && words[lang].length)
+      .map(([id, words]) => [id, new RegExp(`(?<![\\p{L}\\p{N}])(?:${words[lang].join('|')})(?![\\p{L}\\p{N}])`, 'iu')]);
+  }
+  return byLang[lang];
+}
+
+// Efecto automático de una frase: el primero que aparece, uno por frase. ratio: posición de la palabra en la frase (0–1)
+function sfxCue(clean, lang, dict = SFX_WORDS) {
+  let best = null;
+  for (const [id, re] of compileSfx(dict, lang)) {
+    const m = re.exec(clean);
+    if (m && (!best || m.index < best.index)) best = { id, index: m.index };
+  }
+  return best ? { id: best.id, ratio: best.index / clean.length, auto: true } : null;
+}
+
+// Pausa mínima entre efectos automáticos; state.lastAuto guarda el último (en segundos de la misma línea de tiempo)
+function allowCue(cue, at, state, cooldownS = SFX_COOLDOWN_S) {
+  if (!cue.auto) return true;
+  if (state.lastAuto != null && at - state.lastAuto < cooldownS) return false;
+  state.lastAuto = at;
+  return true;
+}
+
+// Eventos del fondo para una frase que empieza en startS (segundos). Lo usan la lectura y la exportación, para que el
+// WAV suene igual que la lectura. sentence: { cues, heading, chapter, paragraphEnd }; speechS: voz sin la pausa final
+function sentenceTimeline(sentence, speechS, profile, state, startS = 0) {
+  const events = [];
+  if (profile.duck) {
+    // Los títulos se leen con el fondo arriba; tras un párrafo el fondo «respira» hasta la frase siguiente
+    if (sentence.heading) events.push({ type: 'duck', at: startS, value: 1, seconds: DUCK_UP_S });
+    else {
+      events.push({ type: 'duck', at: startS, value: DUCK_GAIN, seconds: DUCK_DOWN_S });
+      if (sentence.paragraphEnd) events.push({ type: 'duck', at: startS + speechS, value: 1, seconds: DUCK_UP_S });
+    }
+  }
+  if (sentence.chapter && profile.stinger) events.push({ type: 'stinger', at: startS });
+  for (const cue of sentence.cues || []) {
+    if (cue.auto && !profile.sfx) continue;
+    const at = startS + Math.min(Math.max(cue.ratio, 0), 0.95) * speechS;
+    if (allowCue(cue, at, state)) events.push({ type: 'sfx', id: cue.id, at });
+  }
+  return events;
+}
+
 // Un piper.exe con el modelo cargado, que recibe una línea JSON por frase: evita recargar el modelo cada vez
 class PiperProcess {
   constructor(exe, modelPath, lowPriority = false) {
@@ -677,6 +968,33 @@ function rampTo(param, value, now, seconds) {
   param.linearRampToValueAtTime(value, now + Math.max(0.02, seconds));
 }
 
+// Envolvente de ducking a partir de los eventos 'duck' de sentenceTimeline (tiempos en la línea del contexto).
+// Devuelve el valor en que queda, para continuar en el bloque siguiente de una exportación
+function applyDuck(param, events, now, from) {
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(from, now);
+  let value = from;
+  for (const e of events.filter((x) => x.type === 'duck').sort((a, b) => a.at - b.at)) {
+    const at = Math.max(e.at, now);
+    param.setValueAtTime(value, at);
+    param.linearRampToValueAtTime(e.value, at + e.seconds);
+    value = e.value;
+  }
+  return value;
+}
+
+// Realce de capítulo: la música sube +4 dB, se mantiene y vuelve
+function boostMusic(param, base, at) {
+  param.cancelScheduledValues(at);
+  param.setValueAtTime(base, at);
+  param.linearRampToValueAtTime(base * STINGER_BOOST, at + 0.5);
+  param.setValueAtTime(base * STINGER_BOOST, at + STINGER_HOLD_S);
+  param.linearRampToValueAtTime(base, at + STINGER_HOLD_S + 2);
+}
+
+const SFX_GAIN = 2; // Los efectos por encima del fondo (el maestro los baja con él)
+const SFX_CACHE = 12;
+
 // Dos capas: ambiente en bucle sin hueco (AudioBuffer corto) y música en streaming (<audio> desde un Blob
 // comprimido, sin decodificar el tema entero) con fundido cruzado entre temas. En pausa se suspende el AudioContext.
 // scene: { key, ambience: ruta | null, ambienceGain, music: [rutas], musicGain }
@@ -690,14 +1008,91 @@ class AmbiencePlayer {
     this.timer = null;
     this.amb = null;
     this.music = null;
+    this.duck = null;
+    this.sfxGain = null;
+    this.sfxBuffers = new Map(); // ruta → AudioBuffer; los últimos SFX_CACHE usados
+    this.scheduled = new Set();
+    this.sfxToken = 0;
   }
 
+  // Capas → duck (baja con la voz) → master; efectos → sfxGain → master (no se atenúan con la voz)
   ensureContext() {
     if (this.ctx) return;
     this.ctx = new AudioContext({ latencyHint: 'playback' });
     this.master = this.ctx.createGain();
     this.master.gain.value = 0;
     this.master.connect(this.ctx.destination);
+    this.duck = this.ctx.createGain();
+    this.duck.connect(this.master);
+    this.sfxGain = this.ctx.createGain();
+    this.sfxGain.gain.value = SFX_GAIN;
+    this.sfxGain.connect(this.master);
+  }
+
+  // Programa los eventos de una frase (sentenceTimeline con startS = ctx.currentTime). sfxFile(id) → ruta o null
+  schedule(events, sfxFile) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.key) return;
+    const now = this.ctx.currentTime;
+    if (events.some((e) => e.type === 'duck')) applyDuck(this.duck.gain, events, now, this.duck.gain.value);
+    for (const e of events) {
+      if (e.type === 'stinger') {
+        if (this.music) boostMusic(this.music.gain.gain, this.music.base, Math.max(e.at, now));
+        const file = sfxFile('golpe-orquestal');
+        if (file) this.playSfx(file, e.at);
+      } else if (e.type === 'sfx') {
+        const file = sfxFile(e.id);
+        if (file) this.playSfx(file, e.at);
+      }
+    }
+  }
+
+  async loadSfx(file) {
+    let buffer = this.sfxBuffers.get(file);
+    if (buffer) {
+      this.sfxBuffers.delete(file); // Al final: usado hace poco
+    } else {
+      buffer = await this.ctx.decodeAudioData(arrayBufferOf(await fs.promises.readFile(file)));
+    }
+    this.sfxBuffers.set(file, buffer);
+    while (this.sfxBuffers.size > SFX_CACHE) this.sfxBuffers.delete(this.sfxBuffers.keys().next().value);
+    return buffer;
+  }
+
+  async playSfx(file, at) {
+    const token = this.sfxToken;
+    const ctx = this.ctx;
+    let buffer;
+    try {
+      buffer = await this.loadSfx(file);
+    } catch (e) {
+      console.error('Vocalis: efecto', file, e);
+      return;
+    }
+    // Cancelado (pausa, salto, stop) o llegó tarde a su palabra: no suena
+    if (token !== this.sfxToken || ctx !== this.ctx || ctx.currentTime - at > 0.5) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(this.sfxGain);
+    src.onended = () => {
+      src.disconnect();
+      this.scheduled.delete(src);
+    };
+    this.scheduled.add(src);
+    src.start(Math.max(at, ctx.currentTime));
+  }
+
+  // Al pausar, saltar o detener: nada programado suena después, y el fondo vuelve a su nivel
+  cancelScheduled() {
+    this.sfxToken++;
+    for (const src of this.scheduled) {
+      try { src.stop(); } catch (e) {}
+      src.disconnect();
+    }
+    this.scheduled.clear();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    rampTo(this.duck.gain, 1, now, 0.3);
+    if (this.music) rampTo(this.music.gain.gain, this.music.base, now, 0.3);
   }
 
   fadeTo(value, seconds) {
@@ -744,7 +1139,7 @@ class AmbiencePlayer {
         if (token !== this.token) return;
         const gain = this.ctx.createGain();
         gain.gain.value = scene.ambienceGain;
-        gain.connect(this.master);
+        gain.connect(this.duck);
         const src = this.ctx.createBufferSource();
         src.buffer = buffer;
         src.loop = true;
@@ -765,7 +1160,7 @@ class AmbiencePlayer {
   startMusic(files, gainValue) {
     const gain = this.ctx.createGain();
     gain.gain.value = gainValue;
-    gain.connect(this.master);
+    gain.connect(this.duck);
     const decks = [0, 1].map(() => {
       const el = new Audio();
       el.preload = 'auto';
@@ -776,7 +1171,7 @@ class AmbiencePlayer {
       deckGain.connect(gain);
       return { el, source, gain: deckGain, url: null, handedOff: false };
     });
-    this.music = { order: shuffle(files.slice()), pos: -1, decks, cur: 1, gain };
+    this.music = { order: shuffle(files.slice()), pos: -1, decks, cur: 1, gain, base: gainValue };
     this.nextTrack(0.05);
   }
 
@@ -839,6 +1234,7 @@ class AmbiencePlayer {
   pause() {
     if (!this.ctx) return;
     this.token++; // Una carga en curso no debe sonar en pausa
+    this.cancelScheduled();
     this.clearTimer();
     this.fadeTo(0, 0.6);
     this.timer = setTimeout(() => {
@@ -876,10 +1272,14 @@ class AmbiencePlayer {
   release() {
     this.clearTimer();
     this.token++;
+    this.cancelScheduled();
     this.releaseLayers();
+    this.sfxBuffers.clear();
     if (this.ctx) this.ctx.close().catch(() => {});
     this.ctx = null;
     this.master = null;
+    this.duck = null;
+    this.sfxGain = null;
     this.key = null;
     this.sig = null;
   }
@@ -908,15 +1308,45 @@ class AmbiencePlayer {
 // shortcut: los temas de música se encadenan sin fundido; agregar fundido si alguien lo nota en las exportaciones.
 const MIX_RATE = 44100;
 class ExportMixer {
-  constructor(scene, volume) {
+  // profile y sfxFile(id): los mismos de la lectura, para que el WAV suene igual (efectos, realce y ducking)
+  constructor(scene, volume, profile = NO_PROFILE, sfxFile = () => null) {
     this.scene = scene;
     this.volume = volume;
+    this.profile = profile;
+    this.sfxFile = sfxFile;
     this.ambBuffer = null;
     this.ambPos = 0;
     this.musicOrder = shuffle((scene.music || []).slice());
     this.musicIdx = 0;
     this.musicBuffer = null;
     this.musicOffset = 0;
+    this.elapsed = 0; // Segundos ya mezclados: la línea de tiempo de los efectos sigue entre bloques
+    this.cueState = {};
+    this.duckValue = 1;
+    this.sfxBuffers = new Map();
+    this.carry = []; // Colas de efectos que pasan al bloque siguiente: [{ buffer, offset }]
+  }
+
+  async sfxBuffer(id) {
+    const file = this.sfxFile(id);
+    if (!file) return null;
+    if (!this.sfxBuffers.has(file)) {
+      if (this.sfxBuffers.size >= SFX_CACHE) this.sfxBuffers.delete(this.sfxBuffers.keys().next().value);
+      this.sfxBuffers.set(file, await this.decode(file).catch(() => null));
+    }
+    return this.sfxBuffers.get(file);
+  }
+
+  // metas: [{ sentence, samples, pauseS }] de las frases del bloque, en orden
+  timeline(metas, voiceRate) {
+    const events = [];
+    let at = this.elapsed;
+    for (const m of metas) {
+      const seconds = m.samples / voiceRate;
+      events.push(...sentenceTimeline(m.sentence, Math.max(0, seconds - m.pauseS), this.profile, this.cueState, at));
+      at += seconds;
+    }
+    return events.map((e) => Object.assign({}, e, { at: e.at - this.elapsed }));
   }
 
   async decode(file) {
@@ -937,12 +1367,38 @@ class ExportMixer {
   }
 
   // pcm: Buffer Int16 mono de la voz a voiceRate. Devuelve Int16 estéreo intercalado a MIX_RATE
-  async mix(pcm, voiceRate) {
+  async mix(pcm, voiceRate, metas = []) {
     const samples = pcm.length >> 1;
     if (samples === 0) return Buffer.alloc(0);
     const duration = samples / voiceRate;
     const frames = Math.ceil(duration * MIX_RATE);
     const ctx = new OfflineAudioContext(2, frames, MIX_RATE);
+    const events = this.timeline(metas, voiceRate);
+    this.elapsed += duration;
+
+    // Fondo → duck → salida; efectos → sfxGain → salida (como en AmbiencePlayer)
+    const duck = ctx.createGain();
+    duck.connect(ctx.destination);
+    this.duckValue = applyDuck(duck.gain, events, 0, this.duckValue);
+    const sfxGain = ctx.createGain();
+    sfxGain.gain.value = this.volume * SFX_GAIN;
+    sfxGain.connect(ctx.destination);
+    const next = [];
+    const playBuffer = (buffer, at, offset = 0) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(sfxGain);
+      src.start(at, offset);
+      // shortcut: una cola que no entra en el bloque sigue en el siguiente; un efecto más largo que un bloque (60 s) se corta
+      if (at + buffer.duration - offset > duration) next.push({ buffer, offset: offset + duration - at });
+    };
+    for (const c of this.carry) playBuffer(c.buffer, 0, c.offset);
+    for (const e of events) {
+      if (e.type !== 'sfx' && e.type !== 'stinger') continue;
+      const buffer = await this.sfxBuffer(e.type === 'stinger' ? 'golpe-orquestal' : e.id);
+      if (buffer) playBuffer(buffer, e.at);
+    }
+    this.carry = next;
 
     const voice = ctx.createBuffer(1, samples, voiceRate);
     const channel = voice.getChannelData(0);
@@ -955,7 +1411,7 @@ class ExportMixer {
     if (this.ambBuffer) {
       const gain = ctx.createGain();
       gain.gain.value = this.volume * this.scene.ambienceGain;
-      gain.connect(ctx.destination);
+      gain.connect(duck);
       const src = ctx.createBufferSource();
       src.buffer = this.ambBuffer;
       src.loop = true;
@@ -966,8 +1422,11 @@ class ExportMixer {
 
     if (this.musicOrder.length) {
       const gain = ctx.createGain();
-      gain.gain.value = this.volume * this.scene.musicGain;
-      gain.connect(ctx.destination);
+      const base = this.volume * this.scene.musicGain;
+      gain.gain.value = base;
+      gain.connect(duck);
+      // shortcut: un realce cerca del final del bloque (60 s) se corta en la unión; nadie lo notará en un capítulo
+      for (const e of events) if (e.type === 'stinger') boostMusic(gain.gain, base, e.at);
       let at = 0;
       while (at < duration - 1e-6) {
         const track = await this.currentMusic();
@@ -1011,7 +1470,11 @@ function parseSentences(fullText, lang = 'es') {
   const fmMatch = fullText.match(/^---[\s\S]*?---\n*/);
   const fmOffset = fmMatch ? fmMatch[0].length : 0;
   // URLs a espacios del mismo largo antes de segmentar: sus "?" y "." partirían la frase, y las posiciones no se desplazan
-  const bodyText = fullText.slice(fmOffset).replace(/https?:\/\/[^\s)>\]]+/g, (url) => ' '.repeat(url.length));
+  const urlless = fullText.slice(fmOffset).replace(/https?:\/\/[^\s)>\]]+/g, (url) => ' '.repeat(url.length));
+  // Los comentarios %%…%% no se leen; sus marcas de efecto se asignan abajo a la frase que las contiene o a la siguiente
+  const { text: bodyText, marks } = stripComments(urlless);
+  const autoOff = marks.some((m) => m.id === 'no');
+  const bounds = [];
 
   const segmenter = new Intl.Segmenter(lang, { granularity: 'sentence' });
   const rawSegments = Array.from(segmenter.segment(bodyText));
@@ -1061,15 +1524,35 @@ function parseSentences(fullText, lang = 'es') {
       prevEnd = segmentEnd;
       const from = getLineCh(fullText, segmentStart);
       const to = getLineCh(fullText, segmentEnd);
+      const heading = trimmedSeg.match(/^(#{1,6})\s/);
+      const auto = autoOff ? null : sfxCue(clean, lang);
       sentences.push({
         raw: trimmedSeg,
         clean,
         from,
         to,
-        snippet: clean.slice(0, 35)
+        snippet: clean.slice(0, 35),
+        heading: heading ? heading[1].length : 0,
+        cues: auto ? [auto] : []
       });
+      bounds.push([segmentStart - fmOffset, segmentEnd - fmOffset]);
     }
   }
+
+  // Marca dentro de una frase: en su posición; en su propia línea: al empezar la frase siguiente
+  for (const mark of marks) {
+    if (mark.id === 'no') continue;
+    const i = bounds.findIndex(([, end]) => end > mark.index);
+    if (i < 0) continue;
+    const [start, end] = bounds[i];
+    const ratio = mark.index > start ? (mark.index - start) / (end - start) : 0;
+    // Con una marca, el efecto automático de esa frase sobra
+    sentences[i].cues = sentences[i].cues.filter((c) => !c.auto).concat({ id: mark.id, ratio });
+  }
+
+  // Capítulos: el nivel de título que se repite (como en la exportación); ahí suena el realce
+  const level = chapterLevel(sentences.filter((s) => s.heading).map((s) => ({ level: s.heading })));
+  for (const s of sentences) s.chapter = !!s.heading && s.heading === level;
 
   return sentences;
 }
@@ -1161,7 +1644,7 @@ class VocalisTTSPlugin extends Plugin {
     }, WATCH_INTERVAL_MS));
 
     // La memoria de lectura y el fondo elegido se indexan por ruta: seguir renombrados y limpiar borrados
-    const perNote = () => [this.settings.progress, this.settings.sceneByNote];
+    const perNote = () => [this.settings.progress, this.settings.sceneByNote, this.settings.profileByNote];
     this.registerEvent(
       this.app.vault.on("rename", async (file, oldPath) => {
         let changed = false;
@@ -1486,6 +1969,7 @@ class VocalisTTSPlugin extends Plugin {
     this.currentIndex = targetIndex;
     this.isPlaying = true;
     this.isPaused = false;
+    this.cueState = {}; // Pausa mínima entre efectos automáticos: empieza de cero en cada lectura
     this.startAmbience();
 
     await this.activatePlayerView();
@@ -1603,6 +2087,7 @@ class VocalisTTSPlugin extends Plugin {
 
     try {
       await this.currentAudio.play();
+      this.scheduleCinema(currentSt, audio);
       this.updateStatusBar(t('panelStatusSentence', { current: this.currentIndex + 1, total: this.sentences.length, speed: this.settings.playbackSpeed }));
       this.pumpSynthesis();
     } catch (err) {
@@ -1960,6 +2445,7 @@ class VocalisTTSPlugin extends Plugin {
     }
 
     this.releaseCurrentAudio();
+    this.ambience.cancelScheduled(); // Los efectos de la frase que se deja no deben sonar sobre la nueva
 
     this.sessionId++;
     const currentSession = this.sessionId;
@@ -2154,8 +2640,9 @@ class VocalisTTSPlugin extends Plugin {
     return scene;
   }
 
-  // Prioridad: lo elegido en el panel para la nota > frontmatter vocalis-fondo > regla de carpeta > predeterminado
-  sceneKeyFor(file) {
+  // Prioridad: lo elegido en el panel para la nota > frontmatter vocalis-fondo > regla de carpeta > escena del perfil >
+  // predeterminado
+  sceneKeyFor(file, profile = this.profileOf(this.profileKeyFor(file))) {
     const scenes = this.listScenes();
     const exists = (key) => key === 'off' || scenes.some((s) => s.key === key);
     if (file) {
@@ -2169,13 +2656,11 @@ class VocalisTTSPlugin extends Plugin {
         const match = scenes.find((s) => normalizeName(s.name) === wanted || normalizeName(s.key.slice(s.key.indexOf(':') + 1)) === wanted);
         if (match) return match.key;
       }
-      // Carpeta escrita con \ o con / al inicio o al final: igual que en el vault (Libros/Fantasía)
-      const folderOf = (r) => String(r.folder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-      const rule = this.settings.folderScenes
-        .filter((r) => r && folderOf(r) && exists(r.scene) && file.path.startsWith(folderOf(r) + '/'))
-        .sort((a, b) => folderOf(b).length - folderOf(a).length)[0];
+      // scene '' en una regla: la escena la pone el perfil
+      const rule = this.folderRuleFor(file, (r) => r.scene && exists(r.scene));
       if (rule) return rule.scene;
     }
+    if (profile.scene && exists(profile.scene)) return profile.scene;
     return exists(this.settings.sceneDefault) ? this.settings.sceneDefault : 'off';
   }
 
@@ -2184,12 +2669,89 @@ class VocalisTTSPlugin extends Plugin {
     return scene ? scene.name : t('sceneOff');
   }
 
-  // Solo suena con la lectura en marcha
+  // Solo suena con la lectura en marcha. El perfil ajusta volumen y música de la escena
   startAmbience() {
     if (!this.isPlaying || this.isPaused) return;
-    const scene = this.resolveScene(this.sceneKeyFor(this.currentFile));
-    if (scene) this.ambience.play(scene, this.settings.sceneVolume);
+    const profile = this.profileOf(this.profileKeyFor(this.currentFile));
+    this.activeProfile = profile;
+    const scene = this.profiledScene(this.resolveScene(this.sceneKeyFor(this.currentFile, profile)), profile);
+    if (scene) this.ambience.play(scene, this.profileVolume(profile));
     else this.ambience.stop();
+  }
+
+  profileOf(key) {
+    return PROFILES[key] || NO_PROFILE;
+  }
+
+  // El volumen del menú escala el del perfil: con el 20 % por defecto queda el del perfil
+  profileVolume(profile) {
+    return profile.volume ? profile.volume * (this.settings.sceneVolume / 0.2) : this.settings.sceneVolume;
+  }
+
+  profiledScene(scene, profile) {
+    if (!scene || profile.music === 1) return scene;
+    const out = Object.assign({}, scene, { musicGain: scene.musicGain * profile.music, music: profile.music > 0 ? scene.music : [] });
+    if (!out.ambience && out.music.length === 0) return null;
+    out.sig = JSON.stringify([out.ambience, out.ambienceGain, out.music, out.musicGain]);
+    return out;
+  }
+
+  // Prioridad: panel para la nota > frontmatter vocalis-perfil > regla de carpeta > predeterminado
+  profileKeyFor(file) {
+    const valid = (key) => PROFILE_KEYS.includes(key);
+    if (file) {
+      const chosen = this.settings.profileByNote[file.path];
+      if (valid(chosen)) return chosen;
+      const cache = this.app.metadataCache.getFileCache(file);
+      const fm = cache && cache.frontmatter && cache.frontmatter['vocalis-perfil'];
+      if (typeof fm === 'string' && fm.trim()) {
+        const wanted = normalizeName(fm);
+        const match = PROFILE_KEYS.find((k) => k === wanted || normalizeName(profileName(k)) === wanted || normalizeName(profileName(k)).split(' ')[0] === wanted);
+        if (match) return match;
+        if (['ninguno', 'off', 'apagado'].includes(wanted)) return 'none';
+      }
+      const rule = this.folderRuleFor(file, (r) => valid(r.profile));
+      if (rule) return rule.profile;
+    }
+    return valid(this.settings.profileDefault) ? this.settings.profileDefault : 'none';
+  }
+
+  // Regla de carpeta más específica que cumpla accept. Carpeta escrita con \ o con / al inicio o al final: igual que en el vault
+  folderRuleFor(file, accept) {
+    const folderOf = (r) => String(r.folder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    return this.settings.folderScenes
+      .filter((r) => r && folderOf(r) && accept(r) && file.path.startsWith(folderOf(r) + '/'))
+      .sort((a, b) => folderOf(b).length - folderOf(a).length)[0];
+  }
+
+  // Ruta de un efecto del paquete (una variante al azar), o null
+  sfxFile(id) {
+    const pack = this.readAmbiencePack();
+    const files = pack && pack.sfx && pack.sfx[id];
+    if (!Array.isArray(files) || files.length === 0) return null;
+    const file = path.join(this.ambienceDir(), files[Math.floor(Math.random() * files.length)]);
+    return fs.existsSync(file) ? file : null;
+  }
+
+  // Efectos, ducking y realce de la frase que empieza a sonar. Sin fondo activo no hace nada
+  scheduleCinema(sentence, audio) {
+    const ctx = this.ambience.ctx;
+    if (!ctx || !this.ambience.key || !sentence || !Number.isFinite(audio.duration)) return;
+    const pauseS = (sentence.paragraphEnd ? this.settings.paragraphPauseMs : this.settings.sentencePauseMs) / 1000;
+    const speechS = Math.max(0, audio.duration - pauseS) / (audio.playbackRate || 1);
+    const events = sentenceTimeline(sentence, speechS, this.activeProfile || NO_PROFILE, this.cueState || (this.cueState = {}), ctx.currentTime);
+    if (!events.length) return;
+    // Una marca %%sfx%% con un efecto que no existe se avisa una vez por lectura
+    const marked = new Set((sentence.cues || []).filter((c) => !c.auto).map((c) => c.id));
+    this.missingSfx = this.missingSfx || new Set();
+    this.ambience.schedule(events, (id) => {
+      const file = this.sfxFile(id);
+      if (!file && marked.has(id) && !this.missingSfx.has(id)) {
+        this.missingSfx.add(id);
+        new Notice(t('noticeSfxMissing', { id }));
+      }
+      return file;
+    });
   }
 
   sceneTargetFile() {
@@ -2206,7 +2768,15 @@ class VocalisTTSPlugin extends Plugin {
   openSceneMenu(anchor) {
     const file = this.sceneTargetFile();
     const current = this.sceneKeyFor(file);
+    const currentProfile = this.profileKeyFor(file);
     const menu = new Menu();
+    const heading = (text) => menu.addItem((item) => item.setTitle(text).setDisabled(true));
+    heading(t('sceneMenuProfiles'));
+    for (const key of PROFILE_KEYS) {
+      menu.addItem((item) => item.setTitle(profileName(key)).setChecked(key === currentProfile).onClick(() => this.chooseProfile(file, key)));
+    }
+    menu.addSeparator();
+    heading(t('sceneMenuScenes'));
     for (const scene of [{ key: 'off', name: t('sceneOff') }, ...this.listScenes()]) {
       menu.addItem((item) => item.setTitle(scene.name).setChecked(scene.key === current).onClick(() => this.chooseScene(file, scene.key)));
     }
@@ -2233,10 +2803,23 @@ class VocalisTTSPlugin extends Plugin {
     this.updatePlayerUI();
   }
 
+  // Un perfil con escena propia trae su sonido: si la nota tenía una escena elegida en el panel, deja de fijarla
+  async chooseProfile(file, key) {
+    if (file) {
+      this.settings.profileByNote[file.path] = key;
+      if (key !== 'none') delete this.settings.sceneByNote[file.path];
+    } else {
+      this.settings.profileDefault = key;
+    }
+    await this.saveSettings();
+    this.startAmbience();
+    this.updatePlayerUI();
+  }
+
   async setSceneVolume(volume) {
     this.settings.sceneVolume = volume;
     await this.saveSettings();
-    this.ambience.setVolume(volume);
+    this.ambience.setVolume(this.profileVolume(this.activeProfile || NO_PROFILE));
     this.updatePlayerUI();
   }
 
@@ -2372,7 +2955,8 @@ class VocalisTTSPlugin extends Plugin {
     }
     const voice = VOICE_DEFINITIONS[voiceKey];
     const modelPath = path.join(this.settings.modelsDir, voice.modelFile);
-    const scene = withScene ? this.resolveScene(this.sceneKeyFor(data.file)) : null;
+    const profile = this.profileOf(this.profileKeyFor(data.file));
+    const scene = withScene ? this.profiledScene(this.resolveScene(this.sceneKeyFor(data.file, profile)), profile) : null;
     const noteName = sanitizeFileName(data.file.basename);
     const outDir = path.join(this.exportDir(), noteName);
     const items = wholeNote
@@ -2398,7 +2982,7 @@ class VocalisTTSPlugin extends Plugin {
     let failed = false;
     try {
       await fs.promises.mkdir(outDir, { recursive: true });
-      const mixer = scene ? new ExportMixer(scene, this.settings.sceneVolume) : null;
+      const mixer = scene ? new ExportMixer(scene, this.profileVolume(profile), profile, (id) => this.sfxFile(id)) : null;
       if (mixer) await mixer.init();
       for (const [n, item] of items.entries()) {
         if (job.cancelled) break;
@@ -2428,6 +3012,7 @@ class VocalisTTSPlugin extends Plugin {
     let failures = 0;
     let finished = false;
     let pending = [];
+    let pendingMetas = []; // Frase, muestras y pausa de cada trozo: la línea de tiempo de efectos y ducking
     let pendingBytes = 0;
     const writeOut = async (buf) => {
       await handle.write(buf);
@@ -2437,9 +3022,11 @@ class VocalisTTSPlugin extends Plugin {
     const flushMix = async () => {
       if (pendingBytes === 0) return;
       const block = Buffer.concat(pending);
+      const metas = pendingMetas;
       pending = [];
+      pendingMetas = [];
       pendingBytes = 0;
-      await writeOut(await mixer.mix(block, rate));
+      await writeOut(await mixer.mix(block, rate, metas));
     };
     try {
       await handle.write(wavHeader(0, mixer ? MIX_RATE : 22050, mixer ? 2 : 1));
@@ -2451,7 +3038,7 @@ class VocalisTTSPlugin extends Plugin {
         }
         const results = await Promise.all(batch); // En orden: cada proceso sintetiza su frase del lote
         if (job.cancelled) break;
-        for (const pcm of results) {
+        for (const [k, pcm] of results.entries()) {
           job.done++;
           if (!pcm) {
             if (++failures >= MAX_SYNTH_FAILURES) throw new Error(t('noticePiperFailed'));
@@ -2463,7 +3050,13 @@ class VocalisTTSPlugin extends Plugin {
             await writeOut(pcm.data);
             continue;
           }
+          const sentence = sentences[i + k];
           pending.push(pcm.data);
+          pendingMetas.push({
+            sentence,
+            samples: pcm.data.length >> 1,
+            pauseS: (sentence.paragraphEnd ? this.settings.paragraphPauseMs : this.settings.sentencePauseMs) / 1000
+          });
           pendingBytes += pcm.data.length;
           if (pendingBytes >= rate * 2 * 60) await flushMix();
         }
@@ -2616,18 +3209,20 @@ class VocalisTTSPlugin extends Plugin {
     }, "vocalis-play-btn");
     this.createIconButton(controls, "skip-forward", t('panelNextBtn'), () => this.skipSentence(1));
 
-    // Chips de voz y velocidad
-    const chips = card.createDiv({ cls: "vocalis-chips" });
-    const createChip = (icon, label, onClick) => {
-      const chip = chips.createDiv({ cls: "vocalis-chip", attr: { "aria-label": label } });
+    // Cuadrícula 2×2 de botones iguales: lo que se oye arriba (voz, velocidad), los extras abajo (fondo, exportar)
+    const chips = card.createDiv({ cls: "vocalis-chips vocalis-chips-grid" });
+    const createChip = (icon, label, tooltip, onClick) => {
+      const chip = chips.createDiv({ cls: "vocalis-chip", attr: { "aria-label": tooltip } });
       setIcon(chip.createSpan({ cls: "vocalis-chip-icon" }), icon);
+      const body = chip.createDiv({ cls: "vocalis-chip-body" });
+      body.createSpan({ cls: "vocalis-chip-label", text: label });
       this.makePressable(chip, () => onClick(chip));
-      return chip.createSpan({ cls: "vocalis-chip-text" });
+      return body.createSpan({ cls: "vocalis-chip-text" });
     };
-    this.voiceBtnEl = createChip("user", t('panelVoiceChip'), () => this.cycleVoice());
-    this.speedBtnEl = createChip("gauge", t('panelSpeedChip'), () => this.cycleSpeed());
-    this.sceneBtnEl = createChip("music", t('panelSceneChip'), (chip) => this.openSceneMenu(chip));
-    createChip("download", t('panelExportChip'), (chip) => this.openExportMenu(chip)).setText(t('panelExportText'));
+    this.voiceBtnEl = createChip("user", t('chipVoiceLabel'), t('panelVoiceChip'), () => this.cycleVoice());
+    this.speedBtnEl = createChip("gauge", t('chipSpeedLabel'), t('panelSpeedChip'), () => this.cycleSpeed());
+    this.sceneBtnEl = createChip("music", t('chipSceneLabel'), t('panelSceneChip'), (chip) => this.openSceneMenu(chip));
+    createChip("download", t('chipExportLabel'), t('panelExportChip'), (chip) => this.openExportMenu(chip)).setText(t('chipExportValue'));
 
     // Exportación en curso, con su botón para cancelar
     this.exportEl = card.createDiv({ cls: "vocalis-export" });
@@ -2664,7 +3259,10 @@ class VocalisTTSPlugin extends Plugin {
     const voiceKey = this.getVoiceFor(this.currentLang());
     this.voiceBtnEl.setText(voiceKey ? VOICE_DEFINITIONS[voiceKey].badge.replace(/^\S+\s/, "") : t('panelNoVoice', { lang: this.currentLang().toUpperCase() }));
     this.speedBtnEl.setText(`${this.settings.playbackSpeed}x`);
-    this.sceneBtnEl.setText(this.sceneName(this.sceneKeyFor(this.sceneTargetFile())));
+    const sceneFile = this.sceneTargetFile();
+    const profileKey = this.profileKeyFor(sceneFile);
+    const sceneLabel = this.sceneName(this.sceneKeyFor(sceneFile));
+    this.sceneBtnEl.setText(profileKey === 'none' ? sceneLabel : t('sceneChipValue', { profile: profileName(profileKey), scene: sceneLabel }));
     this.updateExportUI();
 
     this.renderContinueList();
@@ -2730,6 +3328,7 @@ class VocalisTTSPlugin extends Plugin {
     this.settings.progress = Object.assign({}, data.progress);
     this.settings.voiceByLang = Object.assign({}, DEFAULT_SETTINGS.voiceByLang, data.voiceByLang);
     this.settings.sceneByNote = Object.assign({}, data.sceneByNote);
+    this.settings.profileByNote = Object.assign({}, data.profileByNote);
     this.settings.folderScenes = Array.isArray(data.folderScenes) ? data.folderScenes : [];
     this.settings.customScenes = Array.isArray(data.customScenes) ? data.customScenes : [];
     // Migración desde 1.0.x: la voz única pasa a ser la voz de español
@@ -2914,6 +3513,11 @@ function renderAmbienceSettings(containerEl, plugin) {
             .setButtonText(t('settingsSceneCreditsBtn'))
             .onClick(() => require('electron').shell.openPath(path.join(plugin.ambienceDir(), 'CREDITS.md')))
         );
+      if (!pack.sfx && process.platform === 'win32') {
+        new Setting(wrap)
+          .setDesc(t('settingsPackOutdated'))
+          .addButton((btn) => btn.setButtonText(t('setupDownload')).onClick(() => window.open(SETUP_URL)));
+      }
     } else if (process.platform === 'win32') {
       new Setting(wrap)
         .setName(t('settingsScenePackMissing'))
@@ -2924,6 +3528,22 @@ function renderAmbienceSettings(containerEl, plugin) {
             .onClick(() => window.open(SETUP_URL))
         );
     }
+
+    new Setting(wrap)
+      .setName(t('settingsProfileName'))
+      .setDesc(t('settingsProfileDesc'))
+      .addDropdown((dropdown) => {
+        for (const k of PROFILE_KEYS) {
+          dropdown.addOption(k, profileName(k));
+        }
+        dropdown.setValue(plugin.settings.profileDefault || 'none');
+        dropdown.onChange(async (val) => {
+          plugin.settings.profileDefault = val;
+          await applyChange();
+        });
+      });
+
+    wrap.createEl('p', { cls: 'setting-item-description', text: t('settingsSfxHint') });
 
     const scenes = plugin.listScenes();
     const ambienceLayers = plugin.listAmbienceLayers();
@@ -2977,7 +3597,7 @@ function renderAmbienceSettings(containerEl, plugin) {
         btn
           .setButtonText(t('settingsSceneRuleAdd'))
           .onClick(async () => {
-            plugin.settings.folderScenes.push({ folder: '', scene: 'off' });
+            plugin.settings.folderScenes.push({ folder: '', scene: '', profile: '' });
             await applyChange();
             render();
           })
@@ -2997,11 +3617,23 @@ function renderAmbienceSettings(containerEl, plugin) {
             });
         })
         .addDropdown((dropdown) => {
+          dropdown.addOption('', t('sceneFromProfile'));
           dropdown.addOption('off', t('sceneOff'));
           for (const s of scenes) dropdown.addOption(s.key, s.name);
-          dropdown.setValue(rule.scene || 'off');
+          dropdown.setValue(rule.scene || '');
           dropdown.onChange(async (val) => {
             rule.scene = val;
+            await applyChange();
+          });
+        })
+        .addDropdown((dropdown) => {
+          dropdown.addOption('', t('settingsProfileKeep'));
+          for (const k of PROFILE_KEYS) {
+            dropdown.addOption(k, profileName(k));
+          }
+          dropdown.setValue(rule.profile || '');
+          dropdown.onChange(async (val) => {
+            rule.profile = val;
             await applyChange();
           });
         })
@@ -3340,7 +3972,8 @@ class VocalisPlayerView extends ItemView {
 
 VocalisTTSPlugin.internals = {
   ENGINE_BUNDLE, STRINGS, t, UI_LANG, trimWav, matchAlnum, parseSentences, PiperProcess, readCompleteWav,
-  sanitizeFileName, wavHeader, wavPcm, chapterRanges, chapterLevel, currentChapterIndex, exportWorkerCount, normalizeName
+  sanitizeFileName, wavHeader, wavPcm, chapterRanges, chapterLevel, currentChapterIndex, exportWorkerCount, normalizeName,
+  PROFILES, SFX_WORDS, DUCK_GAIN, stripComments, sfxCue, allowCue, sentenceTimeline
 };
 
 module.exports = VocalisTTSPlugin;

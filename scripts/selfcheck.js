@@ -169,4 +169,59 @@ assert.strictEqual(exportWorkerCount('max', 2, 4 * GB), 2);
 // --- normalizeName
 assert.strictEqual(normalizeName('Fantasía ÉPICA '), 'fantasia epica');
 
+// --- Modo cinemático: comentarios, marcas, efectos automáticos y línea de tiempo
+const { stripComments, sfxCue, allowCue, sentenceTimeline, PROFILES, DUCK_GAIN } = require(mainPath).internals;
+const stripped = stripComments('Hola %%nota\nprivada%% fin. %%sfx: Trueno%%');
+assert.strictEqual(stripped.text.length, 'Hola %%nota\nprivada%% fin. %%sfx: Trueno%%'.length);
+assert.ok(!/nota|privada|sfx/.test(stripped.text) && stripped.text.includes('\n'));
+assert.deepStrictEqual(stripped.marks, [{ index: 27, id: 'trueno' }]);
+// Los comentarios ya no se leen en voz alta
+assert.deepStrictEqual(parseSentences('Uno %%secreto%% dos.\n\n%%a\nb%%\n\nTres.', 'es').map((p) => p.clean), ['Uno dos.', 'Tres.']);
+
+const dict = { trueno: { es: ['truenos?', 'tronó'], en: ['thunder'] }, tormenta: { es: ['tormenta(?! de ideas)'] } };
+const thunder = 'Y entonces un trueno partió el cielo';
+assert.deepStrictEqual(sfxCue(thunder, 'es', dict), { id: 'trueno', ratio: thunder.indexOf('trueno') / thunder.length, auto: true });
+assert.strictEqual(sfxCue('Una tormenta de ideas', 'es', dict), null);
+assert.strictEqual(sfxCue('Atronador', 'es', dict), null); // Sin límite de palabra no dispara
+assert.strictEqual(sfxCue('Thunder rolled', 'es', dict), null); // El idioma de la voz manda
+assert.strictEqual(sfxCue('Thunder rolled', 'en', dict).id, 'trueno');
+
+// Marcas: en su línea → frase siguiente con ratio 0 (y reemplaza al automático); %%sfx: no%% apaga lo automático
+const marked = parseSentences('Primera.\n%%sfx: campana%%\nSegunda frase.\n\n# Cap 1\n\nTexto.\n\n# Cap 2\n\nMás.', 'es');
+assert.deepStrictEqual(marked[1].cues, [{ id: 'campana', ratio: 0 }]);
+assert.deepStrictEqual(marked.map((s) => s.chapter), [false, false, true, false, true, false]);
+const inline = parseSentences('Abrió la puerta %%sfx: puerta%% y entró.', 'es')[0].cues[0];
+assert.ok(inline.id === 'puerta' && inline.ratio > 0.3 && inline.ratio < 0.6);
+
+const state = {};
+assert.ok(allowCue({ auto: true }, 0, state) && !allowCue({ auto: true }, 10, state) && allowCue({ auto: true }, 21, state));
+assert.ok(allowCue({ auto: false }, 22, state)); // Las marcas no esperan
+
+const timeline = sentenceTimeline({ cues: [{ id: 'trueno', ratio: 0.5, auto: true }], paragraphEnd: true }, 4, PROFILES.fantasia, {}, 10);
+assert.deepStrictEqual(timeline, [
+  { type: 'duck', at: 10, value: DUCK_GAIN, seconds: 0.3 },
+  { type: 'duck', at: 14, value: 1, seconds: 1.5 },
+  { type: 'sfx', id: 'trueno', at: 12 }
+]);
+assert.deepStrictEqual(sentenceTimeline({ cues: [{ id: 'trueno', ratio: 0.5, auto: true }] }, 4, PROFILES.estudio, {}), []);
+assert.deepStrictEqual(sentenceTimeline({ heading: 2, chapter: true, cues: [] }, 2, PROFILES.fantasia, {}).map((e) => e.type), ['duck', 'stinger']);
+
+// Corpus del diccionario real: las trampas no disparan y cada positiva da su efecto
+const { SFX_WORDS } = require(mainPath).internals;
+const corpus = JSON.parse(fs.readFileSync(path.join(__dirname, 'sfx-corpus.json'), 'utf8'));
+for (const lang of ['es', 'en']) {
+  for (const phrase of corpus.trampas[lang]) {
+    const cue = sfxCue(phrase, lang);
+    assert.strictEqual(cue, null, `trampa ${lang} disparó ${cue && cue.id}: ${phrase}`);
+  }
+  for (const { frase, id } of corpus.positivas[lang]) {
+    const cue = sfxCue(frase, lang);
+    assert.ok(cue && cue.id === id, `${lang} esperaba ${id}, dio ${cue && cue.id}: ${frase}`);
+  }
+}
+assert.ok(Object.keys(SFX_WORDS).length >= 30);
+for (const key of ['none', 'estudio', 'autoayuda', 'novela', 'fantasia']) {
+  assert.ok(STRINGS.es[`profile${key[0].toUpperCase()}${key.slice(1)}`], `perfil sin nombre: ${key}`);
+}
+
 console.log('selfcheck ok');
