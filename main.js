@@ -1,4 +1,4 @@
-const { Plugin, PluginSettingTab, Setting, Notice, MarkdownView, ItemView, TFile, setIcon, getLanguage } = require('obsidian');
+const { Plugin, PluginSettingTab, Setting, Notice, MarkdownView, ItemView, TFile, Menu, Modal, setIcon, getLanguage } = require('obsidian');
 const { StateField, StateEffect } = require('@codemirror/state');
 const { Decoration, EditorView } = require('@codemirror/view');
 const { spawn } = require('child_process');
@@ -98,7 +98,72 @@ const STRINGS = {
     settingsCreditsDesc: 'Vocalis TTS integra y da crédito a las siguientes tecnologías y datasets de código abierto:',
     settingsCreditsPiper: 'Rhasspy Piper TTS: Motor neuronal creado por Michael Hansen (Licencia MIT/Apache 2.0).',
     settingsCreditsEspeak: 'eSpeak-NG: Motor fonetizador de código abierto.',
-    settingsCreditsDatasets: 'Datasets Neuronales: Sharvard (ES), Davefx (ES), Daniela (AR), LJSpeech (US), Lessac (US) y Ryan (US) alojados en Piper Voices.'
+    settingsCreditsDatasets: 'Datasets Neuronales: Sharvard (ES), Davefx (ES), Daniela (AR), LJSpeech (US), Lessac (US) y Ryan (US) alojados en Piper Voices.',
+    // fondo sonoro y exportación (1.6.0)
+    cmdExportCancel: 'Cancelar la exportación de audio',
+    cmdExportChapters: 'Elegir capítulos para exportar a audio…',
+    cmdExportCurrent: 'Exportar el capítulo actual a audio',
+    cmdExportNote: 'Exportar la nota completa a audio',
+    exportBusy: 'Ya hay una exportación en curso.',
+    exportCancelled: 'Exportación cancelada; no quedaron archivos a medias.',
+    exportDone: 'Exportación lista: {count} archivos guardados.',
+    exportFailed: 'Error al exportar: {error}',
+    exportModalCancel: 'Cancelar',
+    exportModalNoChapters: 'Esta nota no tiene títulos; se exportará completa.',
+    exportModalNoScene: 'Esta nota no tiene ningún fondo elegido.',
+    exportModalSelectAll: 'Marcar todos',
+    exportModalSelectNone: 'Desmarcar todos',
+    exportModalSentences: '{count} frases',
+    exportModalSubmit: 'Exportar',
+    exportModalTitle: 'Exportar audio — {note}',
+    exportModalWholeNote: 'Nota completa (un solo archivo)',
+    exportModalWithScene: 'Incluir fondo: {scene}',
+    exportNoChapter: 'La nota no tiene títulos: se exporta completa.',
+    exportOpenFolder: 'Abrir carpeta',
+    exportProgress: 'Exportando {current}/{total} · {percent} %',
+    menuExportAudio: 'Exportar audio con Vocalis…',
+    panelExportChip: 'Exportar capítulos o la nota a audio',
+    panelExportText: 'Exportar',
+    panelSceneChip: 'Fondo sonoro: elegir escena y volumen',
+    sceneGetPack: 'Instalar sonidos de fondo…',
+    sceneOff: 'Apagado',
+    sceneVolumeItem: 'Volumen del fondo: {percent} %',
+    settingsExportDirDesc: 'Se guarda fuera del vault para no llenarlo ni sincronizar archivos grandes (~2,6 MB por minuto de voz). Si la dejas vacía, se usa Documentos\\Vocalis.',
+    settingsExportDirName: 'Carpeta de destino',
+    settingsExportProfileAuto: 'Automático',
+    settingsExportProfileDesc: 'En automático, este equipo usa {count} proceso(s) de Piper con prioridad baja para no cortar la lectura.',
+    settingsExportProfileEco: 'Ahorro (1 proceso)',
+    settingsExportProfileMax: 'Máximo (2 procesos)',
+    settingsExportProfileName: 'Rendimiento de exportación',
+    settingsExportSceneDesc: 'Activa el fondo sonoro al exportar si la nota tiene uno. Con fondo, el archivo pesa unas 4 veces más (44,1 kHz estéreo).',
+    settingsExportSceneName: 'Incluir fondo por defecto',
+    settingsExportTitle: 'Exportar audio',
+    settingsSceneCreditsBtn: 'Créditos de los sonidos',
+    settingsSceneDefaultDesc: 'Fondo que suena si la nota o su carpeta no tienen otra escena asignada.',
+    settingsSceneDefaultName: 'Escena por defecto',
+    settingsSceneFolderDesc: 'Carpeta del vault con tus propios archivos (ogg, mp3, wav, m4a, flac). Cada archivo aparece como una escena.',
+    settingsSceneFolderName: 'Carpeta con tus sonidos',
+    settingsSceneFrontmatterHint: 'También puedes escribir `vocalis-fondo: lluvia` en el frontmatter de una nota (nombre de la escena o «apagado»). Lo que elijas en el panel para esa nota tiene prioridad.',
+    settingsSceneMixerAdd: 'Crear escena',
+    settingsSceneMixerAmbience: 'Ambiente',
+    settingsSceneMixerAmbienceGain: 'Volumen del ambiente',
+    settingsSceneMixerDesc: 'Crea tus propias escenas combinando un ambiente y una música.',
+    settingsSceneMixerMusic: 'Música',
+    settingsSceneMixerMusicGain: 'Volumen de la música',
+    settingsSceneMixerName: 'Escenas propias',
+    settingsSceneMixerNamePlaceholder: 'Nombre de la escena',
+    settingsSceneMixerNone: 'Ninguno',
+    settingsSceneMixerRemove: 'Borrar escena',
+    settingsScenePackMissing: 'Los sonidos de fondo no están instalados. Puedes añadirlos con el mismo instalador (opcional).',
+    settingsScenePackReady: 'Sonidos de fondo instalados ({version}).',
+    settingsSceneRuleAdd: 'Agregar regla',
+    settingsSceneRuleFolderPlaceholder: 'Libros/Fantasía',
+    settingsSceneRuleRemove: 'Quitar regla',
+    settingsSceneRulesDesc: 'Asigna un fondo automático a todas las notas dentro de una carpeta.',
+    settingsSceneRulesName: 'Escena por carpeta',
+    settingsSceneTitle: 'Fondo sonoro',
+    settingsSceneVolumeDesc: 'Nivel del fondo sonoro frente a la voz del lector.',
+    settingsSceneVolumeName: 'Volumen del fondo'
   },
   en: {
     // voice
@@ -183,7 +248,72 @@ const STRINGS = {
     settingsCreditsDesc: 'Vocalis TTS integrates and gives credit to the following open source technologies and datasets:',
     settingsCreditsPiper: 'Rhasspy Piper TTS: Neural engine created by Michael Hansen (MIT/Apache 2.0 License).',
     settingsCreditsEspeak: 'eSpeak-NG: Open-source phonemizer engine.',
-    settingsCreditsDatasets: 'Neural Datasets: Sharvard (ES), Davefx (ES), Daniela (AR), LJSpeech (US), Lessac (US) and Ryan (US) hosted on Piper Voices.'
+    settingsCreditsDatasets: 'Neural Datasets: Sharvard (ES), Davefx (ES), Daniela (AR), LJSpeech (US), Lessac (US) and Ryan (US) hosted on Piper Voices.',
+    // fondo sonoro y exportación (1.6.0)
+    cmdExportCancel: 'Cancel audio export',
+    cmdExportChapters: 'Choose chapters to export to audio…',
+    cmdExportCurrent: 'Export current chapter to audio',
+    cmdExportNote: 'Export full note to audio',
+    exportBusy: 'An export is already in progress.',
+    exportCancelled: 'Export cancelled; no partial files were left behind.',
+    exportDone: 'Export complete: {count} files ready.',
+    exportFailed: 'Export failed: {error}',
+    exportModalCancel: 'Cancel',
+    exportModalNoChapters: 'This note has no headings; the full note will be exported.',
+    exportModalNoScene: 'This note has no background scene selected.',
+    exportModalSelectAll: 'Select all',
+    exportModalSelectNone: 'Deselect all',
+    exportModalSentences: '{count} sentences',
+    exportModalSubmit: 'Export',
+    exportModalTitle: 'Export audio — {note}',
+    exportModalWholeNote: 'Full note (single file)',
+    exportModalWithScene: 'Include background: {scene}',
+    exportNoChapter: 'The note has no headings: exporting the full note.',
+    exportOpenFolder: 'Open folder',
+    exportProgress: 'Exporting {current}/{total} · {percent}%',
+    menuExportAudio: 'Export audio with Vocalis…',
+    panelExportChip: 'Export chapters or note to audio',
+    panelExportText: 'Export',
+    panelSceneChip: 'Background sound: choose scene and volume',
+    sceneGetPack: 'Install background sounds…',
+    sceneOff: 'Off',
+    sceneVolumeItem: 'Background volume: {percent}%',
+    settingsExportDirDesc: 'Saved outside the vault to avoid filling it or syncing large files (~2.6 MB per minute of speech). If empty, Documents\\Vocalis is used.',
+    settingsExportDirName: 'Output folder',
+    settingsExportProfileAuto: 'Automatic',
+    settingsExportProfileDesc: 'On automatic, this device uses {count} Piper process(es) at low priority so playback stays smooth.',
+    settingsExportProfileEco: 'Power saver (1 process)',
+    settingsExportProfileMax: 'Maximum (2 processes)',
+    settingsExportProfileName: 'Export performance',
+    settingsExportSceneDesc: 'Includes the background sound when exporting if the note has one. With background, the file is about 4 times larger (44.1 kHz stereo).',
+    settingsExportSceneName: 'Include background by default',
+    settingsExportTitle: 'Export audio',
+    settingsSceneCreditsBtn: 'Sound credits',
+    settingsSceneDefaultDesc: 'Background used when the note or its folder has no other scene assigned.',
+    settingsSceneDefaultName: 'Default scene',
+    settingsSceneFolderDesc: 'Vault folder with your own audio files (ogg, mp3, wav, m4a, flac). Each file appears as a scene.',
+    settingsSceneFolderName: 'Folder with your sounds',
+    settingsSceneFrontmatterHint: 'You can also add `vocalis-fondo: rain` to a note\'s frontmatter (scene name or "off"). Whatever you choose in the panel for that note takes priority.',
+    settingsSceneMixerAdd: 'Create scene',
+    settingsSceneMixerAmbience: 'Ambience',
+    settingsSceneMixerAmbienceGain: 'Ambience volume',
+    settingsSceneMixerDesc: 'Create your own scenes by combining an ambience and a music track.',
+    settingsSceneMixerMusic: 'Music',
+    settingsSceneMixerMusicGain: 'Music volume',
+    settingsSceneMixerName: 'Custom scenes',
+    settingsSceneMixerNamePlaceholder: 'Scene name',
+    settingsSceneMixerNone: 'None',
+    settingsSceneMixerRemove: 'Delete scene',
+    settingsScenePackMissing: 'Background sounds are not installed. You can add them with the same installer (optional).',
+    settingsScenePackReady: 'Background sounds installed ({version}).',
+    settingsSceneRuleAdd: 'Add rule',
+    settingsSceneRuleFolderPlaceholder: 'Books/Fantasy',
+    settingsSceneRuleRemove: 'Remove rule',
+    settingsSceneRulesDesc: 'Assign a background automatically to all notes inside a folder.',
+    settingsSceneRulesName: 'Scene by folder',
+    settingsSceneTitle: 'Background sound',
+    settingsSceneVolumeDesc: 'Volume of the background sound relative to the reader\'s voice.',
+    settingsSceneVolumeName: 'Background volume'
   }
 };
 
@@ -250,8 +380,20 @@ const DEFAULT_SETTINGS = {
   playbackSpeed: 1.0,
   sentencePauseMs: 50,
   paragraphPauseMs: 200,
-  progress: {} // { [filePath]: { index, total, percent, timestamp, snippet } }
+  progress: {}, // { [filePath]: { index, total, percent, timestamp, snippet } }
+  // Fondo sonoro. Claves de escena: 'off', 'pack:<id>', 'custom:<id>', 'user:<ruta en el vault>'
+  sceneDefault: 'off',
+  sceneVolume: 0.2,
+  sceneByNote: {}, // { [filePath]: clave } elegido en el panel; sigue a la nota como progress
+  folderScenes: [], // [{ folder, scene }]
+  customScenes: [], // [{ id, name, ambience: 'pack:<id>' | null, music: 'pack:<id>' | 'user:<ruta>' | null, ambienceGain, musicGain }]
+  userSoundsFolder: 'Vocalis/Ambientes',
+  // Exportación
+  exportDir: '', // vacío: Documentos\Vocalis
+  exportProfile: 'auto', // auto | eco | max
+  exportWithScene: false
 };
+const SCENE_VOLUMES = [0.1, 0.2, 0.3, 0.4];
 
 // Enlace que se abre en el navegador solo si el usuario lo pulsa: el plugin no descarga nada (norma del directorio de Obsidian)
 // Versión de motor y voces del instalador: igual que $bundle en vocalis-setup.cmd (npm test lo comprueba)
@@ -359,9 +501,111 @@ function removeTemp(file) {
   });
 }
 
+// --- EXPORTACIÓN: funciones puras (npm test las prueba) ---
+
+// Nombre de archivo válido en Windows: sin \ / : * ? " < > | ni controles, sin punto o espacio final, sin partir emojis
+function sanitizeFileName(name, maxLength = 80) {
+  const clean = String(name || '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '');
+  const cut = Array.from(clean).slice(0, maxLength).join('').trim().replace(/[. ]+$/, '');
+  // CON, NUL, COM1… son dispositivos en Windows, también con extensión: una nota con ese nombre no podría exportarse
+  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(cut)) return '_' + cut;
+  return cut || 'audio';
+}
+
+// Cabecera WAV PCM de 16 bits; se escribe al empezar con dataBytes = 0 y se corrige al terminar
+function wavHeader(dataBytes, rate, channels) {
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataBytes, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * channels * 2, 28);
+  header.writeUInt16LE(channels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(dataBytes, 40);
+  return header;
+}
+
+// Muestras PCM y frecuencia de un WAV de Piper (mono, 16 bits)
+function wavPcm(buf) {
+  const dataPos = buf.indexOf('data', 12);
+  if (dataPos < 0) return null;
+  const start = dataPos + 8;
+  const size = Math.min(buf.readUInt32LE(dataPos + 4), buf.length - start);
+  return { rate: buf.readUInt32LE(24), data: buf.subarray(start, start + size) };
+}
+
+// Capítulos de una nota: cada título abarca sus frases hasta el siguiente título de igual o mayor nivel.
+// headings: [{ heading, level, line }] (metadataCache); sentences: parseSentences. Devuelve [{ title, level, start, end }] con [start, end)
+function chapterRanges(headings, sentences) {
+  const sorted = (headings || []).slice().sort((a, b) => a.line - b.line);
+  const firstAtOrAfter = (line) => {
+    const i = sentences.findIndex((s) => s.from.line >= line);
+    return i < 0 ? sentences.length : i;
+  };
+  const chapters = [];
+  sorted.forEach((h, i) => {
+    const next = sorted.slice(i + 1).find((o) => o.level <= h.level);
+    const start = firstAtOrAfter(h.line);
+    const end = next ? firstAtOrAfter(next.line) : sentences.length;
+    if (end > start) chapters.push({ title: h.heading, level: h.level, start, end });
+  });
+  return chapters;
+}
+
+// Nivel de los capítulos: el más alto que se repite (en un libro con «# Título» y varios «## Capítulo», el 2)
+function chapterLevel(chapters) {
+  const counts = {};
+  for (const c of chapters) counts[c.level] = (counts[c.level] || 0) + 1;
+  const levels = Object.keys(counts).map(Number).sort((a, b) => a - b);
+  return levels.find((l) => counts[l] > 1) || levels[0];
+}
+
+// Índice (en chapters) del capítulo que contiene la frase, o -1 si está antes del primer título
+function currentChapterIndex(chapters, sentenceIndex) {
+  const level = chapterLevel(chapters);
+  return chapters.findIndex((c) => c.level === level && sentenceIndex >= c.start && sentenceIndex < c.end);
+}
+
+function uniquePath(file) {
+  if (!fs.existsSync(file)) return file;
+  const ext = path.extname(file);
+  const base = file.slice(0, -ext.length);
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})${ext}`;
+    if (!fs.existsSync(candidate)) return candidate;
+  }
+}
+
+function normalizeName(text) {
+  return String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
+
+// Procesos de Piper para exportar: 1 en equipos modestos (la lectura va primero), 2 con 8+ núcleos y 16+ GB
+function exportWorkerCount(profile, cpus = os.cpus().length, totalMem = os.totalmem()) {
+  if (profile === 'eco') return 1;
+  if (profile === 'max') return 2;
+  return cpus >= 8 && totalMem >= 16 * 1024 ** 3 ? 2 : 1;
+}
+
+function defaultExportDir() {
+  const home = os.homedir();
+  const oneDrive = path.join(home, 'OneDrive', 'Documents');
+  const docs = path.join(home, 'Documents');
+  return path.join(!fs.existsSync(docs) && fs.existsSync(oneDrive) ? oneDrive : docs, 'Vocalis');
+}
+
 // Un piper.exe con el modelo cargado, que recibe una línea JSON por frase: evita recargar el modelo cada vez
 class PiperProcess {
-  constructor(exe, modelPath) {
+  constructor(exe, modelPath, lowPriority = false) {
     this.modelPath = modelPath;
     this.dead = false;
     this.pending = null;
@@ -371,6 +615,10 @@ class PiperProcess {
     const args = ['--model', path.relative(cwd, modelPath), '--json-input', '--sentence_silence', '0', '--quiet'];
     if (fs.existsSync(path.join(cwd, 'espeak-ng-data'))) args.push('--espeak_data', 'espeak-ng-data');
     this.child = spawn(exe, args, { cwd, stdio: ['pipe', 'pipe', 'ignore'] });
+    // Exportación: el sistema atiende antes a la lectura
+    if (lowPriority && this.child.pid) {
+      try { os.setPriority(this.child.pid, os.constants.priority.PRIORITY_LOW); } catch (e) {}
+    }
     this.fail = (err) => {
       this.dead = true;
       if (this.pending) this.pending.reject(err);
@@ -401,6 +649,351 @@ class PiperProcess {
     // No esperar a 'close': la cola debe quedar libre de inmediato
     this.fail(new Error('Piper cancelado'));
     try { this.child.kill(); } catch (e) {}
+  }
+}
+
+// --- FONDO SONORO ---
+const MUSIC_XFADE_S = 4;
+const AUDIO_TYPES = { ogg: 'audio/ogg', opus: 'audio/ogg', oga: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', flac: 'audio/flac', webm: 'audio/webm' };
+const AUDIO_EXTENSIONS = Object.keys(AUDIO_TYPES);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+function arrayBufferOf(buf) {
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+}
+
+function rampTo(param, value, now, seconds) {
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(param.value, now);
+  param.linearRampToValueAtTime(value, now + Math.max(0.02, seconds));
+}
+
+// Dos capas: ambiente en bucle sin hueco (AudioBuffer corto) y música en streaming (<audio> desde un Blob
+// comprimido, sin decodificar el tema entero) con fundido cruzado entre temas. En pausa se suspende el AudioContext.
+// scene: { key, ambience: ruta | null, ambienceGain, music: [rutas], musicGain }
+class AmbiencePlayer {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.key = null;
+    this.volume = 0.2;
+    this.token = 0;
+    this.timer = null;
+    this.amb = null;
+    this.music = null;
+  }
+
+  ensureContext() {
+    if (this.ctx) return;
+    this.ctx = new AudioContext({ latencyHint: 'playback' });
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0;
+    this.master.connect(this.ctx.destination);
+  }
+
+  fadeTo(value, seconds) {
+    if (this.ctx) rampTo(this.master.gain, value, this.ctx.currentTime, seconds);
+  }
+
+  clearTimer() {
+    clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  async play(scene, volume) {
+    this.volume = volume;
+    this.clearTimer();
+    if (!scene) {
+      this.stop();
+      return;
+    }
+    // Misma escena (p. ej. stop + play al reabrir la lectura): seguir sin cortar
+    const sig = scene.sig || scene.key;
+    if (this.ctx && this.sig === sig) {
+      this.token++; // Invalida una carga en curso de otra escena (A → B → A rápido)
+      this.resume();
+      return;
+    }
+    const token = ++this.token;
+    if (this.ctx && this.key) {
+      this.fadeTo(0, 0.4);
+      await sleep(450);
+      if (token !== this.token) return;
+    }
+    this.releaseLayers();
+    // key y sig solo quedan al terminar de cargar: si una pausa o un stop interrumpe la carga, el próximo play recarga
+    this.key = null;
+    this.sig = null;
+    this.ensureContext();
+    rampTo(this.master.gain, 0, this.ctx.currentTime, 0.02);
+    try {
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      if (token !== this.token) return;
+      if (scene.ambience) {
+        const data = await fs.promises.readFile(scene.ambience);
+        const buffer = await this.ctx.decodeAudioData(arrayBufferOf(data));
+        if (token !== this.token) return;
+        const gain = this.ctx.createGain();
+        gain.gain.value = scene.ambienceGain;
+        gain.connect(this.master);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+        src.connect(gain);
+        src.start(0, Math.random() * buffer.duration); // Cada sesión empieza en otro punto del bucle
+        this.amb = { src, gain };
+      }
+      if (scene.music && scene.music.length) this.startMusic(scene.music, scene.musicGain);
+    } catch (e) {
+      console.error('Vocalis: no se pudo cargar el fondo', e);
+    }
+    if (token !== this.token) return;
+    this.key = scene.key;
+    this.sig = sig;
+    this.fadeTo(this.volume, 1);
+  }
+
+  startMusic(files, gainValue) {
+    const gain = this.ctx.createGain();
+    gain.gain.value = gainValue;
+    gain.connect(this.master);
+    const decks = [0, 1].map(() => {
+      const el = new Audio();
+      el.preload = 'auto';
+      const deckGain = this.ctx.createGain();
+      deckGain.gain.value = 0;
+      const source = this.ctx.createMediaElementSource(el);
+      source.connect(deckGain);
+      deckGain.connect(gain);
+      return { el, source, gain: deckGain, url: null, handedOff: false };
+    });
+    this.music = { order: shuffle(files.slice()), pos: -1, decks, cur: 1, gain };
+    this.nextTrack(0.05);
+  }
+
+  async nextTrack(fadeSeconds) {
+    const m = this.music;
+    if (!m) return;
+    m.pos = (m.pos + 1) % m.order.length;
+    const file = m.order[m.pos];
+    const prev = m.decks[m.cur];
+    m.cur = 1 - m.cur;
+    const deck = m.decks[m.cur];
+    let data;
+    try {
+      data = await fs.promises.readFile(file);
+    } catch (e) {
+      console.error('Vocalis: no se pudo leer la música', file, e);
+      return;
+    }
+    if (this.music !== m) return;
+    this.unloadDeck(deck);
+    deck.url = URL.createObjectURL(new Blob([data], { type: AUDIO_TYPES[path.extname(file).slice(1).toLowerCase()] || '' }));
+    deck.el.src = deck.url;
+    deck.handedOff = false;
+    // Al faltar MUSIC_XFADE_S segundos entra el siguiente tema en el otro reproductor
+    const handOff = (seconds) => {
+      if (deck.handedOff || this.music !== m || m.decks[m.cur] !== deck) return;
+      deck.handedOff = true;
+      this.nextTrack(seconds);
+    };
+    deck.el.ontimeupdate = () => {
+      const left = deck.el.duration - deck.el.currentTime;
+      if (Number.isFinite(left) && left <= MUSIC_XFADE_S) handOff(Math.max(0.3, left));
+    };
+    deck.el.onended = () => handOff(0.3);
+    const now = this.ctx.currentTime;
+    rampTo(deck.gain.gain, 1, now, fadeSeconds);
+    rampTo(prev.gain.gain, 0, now, fadeSeconds);
+    try {
+      await deck.el.play();
+    } catch (e) {
+      if (e.name !== 'AbortError') console.error('Vocalis: música', e);
+    }
+    setTimeout(() => {
+      if (this.music === m && m.decks[m.cur] !== prev) this.unloadDeck(prev);
+    }, (fadeSeconds + 0.5) * 1000);
+  }
+
+  unloadDeck(deck) {
+    deck.el.ontimeupdate = null;
+    deck.el.onended = null;
+    try {
+      deck.el.pause();
+      deck.el.removeAttribute('src');
+      deck.el.load();
+    } catch (e) {}
+    if (deck.url) URL.revokeObjectURL(deck.url);
+    deck.url = null;
+  }
+
+  pause() {
+    if (!this.ctx) return;
+    this.token++; // Una carga en curso no debe sonar en pausa
+    this.clearTimer();
+    this.fadeTo(0, 0.6);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (!this.ctx) return;
+      if (this.music) for (const deck of this.music.decks) deck.el.pause();
+      this.ctx.suspend(); // CPU en reposo mientras la lectura está en pausa
+    }, 700);
+  }
+
+  resume() {
+    if (!this.ctx) return;
+    this.clearTimer();
+    this.ctx.resume();
+    if (this.music) {
+      const deck = this.music.decks[this.music.cur];
+      if (deck.url && deck.el.paused) deck.el.play().catch(() => {});
+    }
+    this.fadeTo(this.volume, 1);
+  }
+
+  setVolume(volume) {
+    this.volume = volume;
+    if (this.ctx && this.ctx.state === 'running' && !this.timer) this.fadeTo(volume, 0.3);
+  }
+
+  stop() {
+    if (!this.ctx) return;
+    this.token++;
+    this.clearTimer();
+    this.fadeTo(0, 0.6);
+    this.timer = setTimeout(() => this.release(), 700);
+  }
+
+  release() {
+    this.clearTimer();
+    this.token++;
+    this.releaseLayers();
+    if (this.ctx) this.ctx.close().catch(() => {});
+    this.ctx = null;
+    this.master = null;
+    this.key = null;
+    this.sig = null;
+  }
+
+  releaseLayers() {
+    if (this.amb) {
+      try { this.amb.src.stop(); } catch (e) {}
+      this.amb.src.disconnect();
+      this.amb.gain.disconnect();
+      this.amb = null;
+    }
+    if (this.music) {
+      for (const deck of this.music.decks) {
+        this.unloadDeck(deck);
+        deck.source.disconnect();
+        deck.gain.disconnect();
+      }
+      this.music.gain.disconnect();
+      this.music = null;
+    }
+  }
+}
+
+// Mezcla offline de la voz con el fondo, por bloques: estéreo a 44,1 kHz para que el fondo conserve brillo y espacio.
+// La posición de cada capa sigue de un bloque al siguiente.
+// shortcut: los temas de música se encadenan sin fundido; agregar fundido si alguien lo nota en las exportaciones.
+const MIX_RATE = 44100;
+class ExportMixer {
+  constructor(scene, volume) {
+    this.scene = scene;
+    this.volume = volume;
+    this.ambBuffer = null;
+    this.ambPos = 0;
+    this.musicOrder = shuffle((scene.music || []).slice());
+    this.musicIdx = 0;
+    this.musicBuffer = null;
+    this.musicOffset = 0;
+  }
+
+  async decode(file) {
+    const data = await fs.promises.readFile(file);
+    return new OfflineAudioContext(2, 1, MIX_RATE).decodeAudioData(arrayBufferOf(data));
+  }
+
+  async init() {
+    if (this.scene.ambience) this.ambBuffer = await this.decode(this.scene.ambience);
+  }
+
+  async currentMusic() {
+    if (!this.musicBuffer && this.musicOrder.length) {
+      this.musicBuffer = await this.decode(this.musicOrder[this.musicIdx % this.musicOrder.length]);
+      this.musicOffset = 0;
+    }
+    return this.musicBuffer;
+  }
+
+  // pcm: Buffer Int16 mono de la voz a voiceRate. Devuelve Int16 estéreo intercalado a MIX_RATE
+  async mix(pcm, voiceRate) {
+    const samples = pcm.length >> 1;
+    if (samples === 0) return Buffer.alloc(0);
+    const duration = samples / voiceRate;
+    const frames = Math.ceil(duration * MIX_RATE);
+    const ctx = new OfflineAudioContext(2, frames, MIX_RATE);
+
+    const voice = ctx.createBuffer(1, samples, voiceRate);
+    const channel = voice.getChannelData(0);
+    for (let i = 0; i < samples; i++) channel[i] = pcm.readInt16LE(i * 2) / 32768;
+    const voiceSrc = ctx.createBufferSource();
+    voiceSrc.buffer = voice;
+    voiceSrc.connect(ctx.destination);
+    voiceSrc.start(0);
+
+    if (this.ambBuffer) {
+      const gain = ctx.createGain();
+      gain.gain.value = this.volume * this.scene.ambienceGain;
+      gain.connect(ctx.destination);
+      const src = ctx.createBufferSource();
+      src.buffer = this.ambBuffer;
+      src.loop = true;
+      src.connect(gain);
+      src.start(0, this.ambPos % this.ambBuffer.duration);
+      this.ambPos += duration;
+    }
+
+    if (this.musicOrder.length) {
+      const gain = ctx.createGain();
+      gain.gain.value = this.volume * this.scene.musicGain;
+      gain.connect(ctx.destination);
+      let at = 0;
+      while (at < duration - 1e-6) {
+        const track = await this.currentMusic();
+        const piece = Math.min(track.duration - this.musicOffset, duration - at);
+        const src = ctx.createBufferSource();
+        src.buffer = track;
+        src.connect(gain);
+        src.start(at, this.musicOffset, piece);
+        at += piece;
+        this.musicOffset += piece;
+        if (this.musicOffset >= track.duration - 1e-6) {
+          this.musicBuffer = null; // Libera el tema terminado: solo uno decodificado a la vez
+          this.musicIdx++;
+        }
+      }
+    }
+
+    const rendered = await ctx.startRendering();
+    const left = rendered.getChannelData(0);
+    const right = rendered.getChannelData(1);
+    const out = Buffer.alloc(frames * 4);
+    for (let i = 0; i < frames; i++) {
+      out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(left[i] * 32767))), i * 4);
+      out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(right[i] * 32767))), i * 4 + 2);
+    }
+    return out;
   }
 }
 
@@ -567,22 +1160,62 @@ class VocalisTTSPlugin extends Plugin {
       if (this.isPlaying) this.renderHighlight();
     }, WATCH_INTERVAL_MS));
 
-    // La memoria de lectura se indexa por ruta: seguir renombrados y limpiar borrados
+    // La memoria de lectura y el fondo elegido se indexan por ruta: seguir renombrados y limpiar borrados
+    const perNote = () => [this.settings.progress, this.settings.sceneByNote];
     this.registerEvent(
       this.app.vault.on("rename", async (file, oldPath) => {
-        if (!this.settings.progress[oldPath]) return;
-        this.settings.progress[file.path] = this.settings.progress[oldPath];
-        delete this.settings.progress[oldPath];
+        let changed = false;
+        for (const map of perNote()) {
+          if (map[oldPath] === undefined) continue;
+          map[file.path] = map[oldPath];
+          delete map[oldPath];
+          changed = true;
+        }
+        if (!changed) return;
         await this.saveSettings();
         this.updatePlayerUI();
       })
     );
     this.registerEvent(
       this.app.vault.on("delete", async (file) => {
-        if (!this.settings.progress[file.path]) return;
-        delete this.settings.progress[file.path];
+        let changed = false;
+        for (const map of perNote()) {
+          if (map[file.path] === undefined) continue;
+          delete map[file.path];
+          changed = true;
+        }
+        if (!changed) return;
         await this.saveSettings();
         this.updatePlayerUI();
+      })
+    );
+
+    this.ambience = new AmbiencePlayer();
+    this.exportJob = null;
+    this.cleanExportLeftovers();
+
+    // Exportar audio: los comandos, el botón del panel y el clic derecho usan las mismas funciones
+    const exportCommand = (id, name, icon, run) => this.addCommand({
+      id, name, icon,
+      checkCallback: (checking) => {
+        const view = this.getTargetMarkdownView();
+        if (!view || !view.file) return false;
+        if (!checking) run(view.file);
+        return true;
+      }
+    });
+    exportCommand("export-current-chapter", t('cmdExportCurrent'), "download", (file) => this.exportCurrentChapter(file));
+    exportCommand("export-chapters", t('cmdExportChapters'), "list-checks", (file) => this.openExportModal(file));
+    exportCommand("export-whole-note", t('cmdExportNote'), "file-audio", (file) => this.exportWholeNote(file));
+    this.addCommand({ id: "cancel-export", name: t('cmdExportCancel'), checkCallback: (checking) => {
+      if (!this.exportJob) return false;
+      if (!checking) this.cancelExport();
+      return true;
+    } });
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file) => {
+        if (!(file instanceof TFile) || file.extension !== 'md') return;
+        menu.addItem((item) => item.setTitle(t('menuExportAudio')).setIcon("download").onClick(() => this.openExportModal(file)));
       })
     );
 
@@ -853,6 +1486,7 @@ class VocalisTTSPlugin extends Plugin {
     this.currentIndex = targetIndex;
     this.isPlaying = true;
     this.isPaused = false;
+    this.startAmbience();
 
     await this.activatePlayerView();
     this.updatePlayerUI();
@@ -1280,6 +1914,7 @@ class VocalisTTSPlugin extends Plugin {
     if (this.currentAudio) {
       this.currentAudio.pause();
     }
+    this.ambience.pause();
     this.updateStatusBar(t('panelStatusPaused'));
     this.updatePlayerUI();
   }
@@ -1293,6 +1928,8 @@ class VocalisTTSPlugin extends Plugin {
     } else {
       this.playCurrentSentence(this.sessionId);
     }
+    // Retoma el fondo, o pone el que se eligió durante la pausa
+    this.startAmbience();
     this.updateStatusBar(t('panelStatusSentence', { current: this.currentIndex + 1, total: this.sentences.length, speed: this.settings.playbackSpeed }));
     this.updatePlayerUI();
   }
@@ -1304,6 +1941,7 @@ class VocalisTTSPlugin extends Plugin {
 
     this.clearAudioCache();
     this.releaseCurrentAudio();
+    if (this.ambience) this.ambience.stop();
 
     this.hlSentence = null;
     this.hlViewKey = null;
@@ -1402,6 +2040,496 @@ class VocalisTTSPlugin extends Plugin {
     }
   }
 
+  // --- FONDO SONORO: escenas ---
+  pluginDir() {
+    const adapter = this.app.vault.adapter;
+    const base = adapter && typeof adapter.getBasePath === 'function' ? adapter.getBasePath() : '';
+    return base && this.manifest.dir ? path.join(base, this.manifest.dir) : '';
+  }
+
+  vaultPath(relative) {
+    const adapter = this.app.vault.adapter;
+    return path.join(typeof adapter.getBasePath === 'function' ? adapter.getBasePath() : '', relative);
+  }
+
+  ambienceDir() {
+    const dir = this.pluginDir();
+    return dir ? path.join(dir, 'ambience') : '';
+  }
+
+  // scenes.json del paquete que instala vocalis-setup.cmd; se relee cada pocos segundos por si el instalador corrió con Obsidian abierto
+  readAmbiencePack() {
+    if (this.packCache && Date.now() - this.packCache.at < 5000) return this.packCache.pack;
+    let pack = null;
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(this.ambienceDir(), 'scenes.json'), 'utf8'));
+      if (data && Array.isArray(data.scenes)) pack = data;
+    } catch (e) {}
+    this.packCache = { at: Date.now(), pack };
+    return pack;
+  }
+
+  isAmbiencePackInstalled() {
+    return !!this.readAmbiencePack();
+  }
+
+  localName(name) {
+    if (typeof name === 'string') return name;
+    return (name && (name[UI_LANG] || name.en || name.es)) || '?';
+  }
+
+  userSoundFiles() {
+    const folder = (this.settings.userSoundsFolder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!folder) return [];
+    return this.app.vault.getFiles()
+      .filter((f) => f.path.startsWith(folder + '/') && AUDIO_EXTENSIONS.includes(f.extension.toLowerCase()))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  // Escenas elegibles: [{ key, name, kind: 'pack' | 'custom' | 'user' }]
+  listScenes() {
+    const pack = this.readAmbiencePack();
+    const scenes = [];
+    if (pack) for (const s of pack.scenes) scenes.push({ key: `pack:${s.id}`, name: this.localName(s.name), kind: 'pack' });
+    for (const s of this.settings.customScenes) scenes.push({ key: `custom:${s.id}`, name: s.name || '?', kind: 'custom' });
+    for (const f of this.userSoundFiles()) scenes.push({ key: `user:${f.path}`, name: f.basename, kind: 'user' });
+    return scenes;
+  }
+
+  // Capas para el mezclador de Ajustes: [{ id, name }]
+  listAmbienceLayers() {
+    const pack = this.readAmbiencePack();
+    return pack && pack.ambience ? Object.entries(pack.ambience).map(([id, a]) => ({ id: `pack:${id}`, name: this.localName(a.name) })) : [];
+  }
+
+  listMusicLayers() {
+    const pack = this.readAmbiencePack();
+    const layers = pack && pack.music ? Object.entries(pack.music).map(([id, m]) => ({ id: `pack:${id}`, name: this.localName(m.name) })) : [];
+    for (const f of this.userSoundFiles()) layers.push({ id: `user:${f.path}`, name: f.basename });
+    return layers;
+  }
+
+  ambienceFile(id, pack) {
+    if (!id || !id.startsWith('pack:') || !pack || !pack.ambience) return null;
+    const entry = pack.ambience[id.slice(5)];
+    const file = entry && path.join(this.ambienceDir(), entry.file);
+    return file && fs.existsSync(file) ? file : null;
+  }
+
+  musicFiles(id, pack) {
+    if (!id) return [];
+    if (id.startsWith('user:')) {
+      const file = this.vaultPath(id.slice(5));
+      return fs.existsSync(file) ? [file] : [];
+    }
+    const entry = id.startsWith('pack:') && pack && pack.music && pack.music[id.slice(5)];
+    if (!entry || !Array.isArray(entry.files)) return [];
+    return entry.files.map((f) => path.join(this.ambienceDir(), f)).filter((f) => fs.existsSync(f));
+  }
+
+  // Clave de escena → rutas listas para AmbiencePlayer, o null si no hay nada que sonar
+  resolveScene(key) {
+    if (!key || key === 'off') return null;
+    const pack = this.readAmbiencePack();
+    const sep = key.indexOf(':');
+    const kind = key.slice(0, sep);
+    const id = key.slice(sep + 1);
+    let def = null;
+    if (kind === 'pack') {
+      const s = pack && pack.scenes.find((x) => x.id === id);
+      if (s) def = { ambience: s.ambience ? `pack:${s.ambience}` : null, music: s.music ? `pack:${s.music}` : null, ambienceGain: s.ambienceGain, musicGain: s.musicGain };
+    } else if (kind === 'custom') {
+      def = this.settings.customScenes.find((x) => x.id === id) || null;
+    } else if (kind === 'user') {
+      def = { ambience: null, music: key };
+    }
+    if (!def) return null;
+    const ambience = this.ambienceFile(def.ambience, pack);
+    const music = this.musicFiles(def.music, pack);
+    if (!ambience && music.length === 0) return null;
+    const gain = (v) => (typeof v === 'number' && v >= 0 ? v : 1);
+    const scene = { key, ambience, ambienceGain: gain(def.ambienceGain), music, musicGain: gain(def.musicGain) };
+    // Firma del contenido: si el mezclador cambia capas o volúmenes, el reproductor la recarga aunque la clave sea la misma
+    scene.sig = JSON.stringify([ambience, scene.ambienceGain, music, scene.musicGain]);
+    return scene;
+  }
+
+  // Prioridad: lo elegido en el panel para la nota > frontmatter vocalis-fondo > regla de carpeta > predeterminado
+  sceneKeyFor(file) {
+    const scenes = this.listScenes();
+    const exists = (key) => key === 'off' || scenes.some((s) => s.key === key);
+    if (file) {
+      const chosen = this.settings.sceneByNote[file.path];
+      if (chosen && exists(chosen)) return chosen;
+      const cache = this.app.metadataCache.getFileCache(file);
+      const fm = cache && cache.frontmatter && cache.frontmatter['vocalis-fondo'];
+      if (typeof fm === 'string' && fm.trim()) {
+        const wanted = normalizeName(fm);
+        if (['off', 'apagado', 'ninguno', 'none'].includes(wanted)) return 'off';
+        const match = scenes.find((s) => normalizeName(s.name) === wanted || normalizeName(s.key.slice(s.key.indexOf(':') + 1)) === wanted);
+        if (match) return match.key;
+      }
+      // Carpeta escrita con \ o con / al inicio o al final: igual que en el vault (Libros/Fantasía)
+      const folderOf = (r) => String(r.folder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      const rule = this.settings.folderScenes
+        .filter((r) => r && folderOf(r) && exists(r.scene) && file.path.startsWith(folderOf(r) + '/'))
+        .sort((a, b) => folderOf(b).length - folderOf(a).length)[0];
+      if (rule) return rule.scene;
+    }
+    return exists(this.settings.sceneDefault) ? this.settings.sceneDefault : 'off';
+  }
+
+  sceneName(key) {
+    const scene = key !== 'off' && this.listScenes().find((s) => s.key === key);
+    return scene ? scene.name : t('sceneOff');
+  }
+
+  // Solo suena con la lectura en marcha
+  startAmbience() {
+    if (!this.isPlaying || this.isPaused) return;
+    const scene = this.resolveScene(this.sceneKeyFor(this.currentFile));
+    if (scene) this.ambience.play(scene, this.settings.sceneVolume);
+    else this.ambience.stop();
+  }
+
+  sceneTargetFile() {
+    if (this.currentFile) return this.currentFile;
+    const view = this.getTargetMarkdownView();
+    return view ? view.file : null;
+  }
+
+  showMenuBelow(menu, anchor) {
+    const rect = anchor.getBoundingClientRect();
+    menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
+  }
+
+  openSceneMenu(anchor) {
+    const file = this.sceneTargetFile();
+    const current = this.sceneKeyFor(file);
+    const menu = new Menu();
+    for (const scene of [{ key: 'off', name: t('sceneOff') }, ...this.listScenes()]) {
+      menu.addItem((item) => item.setTitle(scene.name).setChecked(scene.key === current).onClick(() => this.chooseScene(file, scene.key)));
+    }
+    menu.addSeparator();
+    for (const volume of SCENE_VOLUMES) {
+      menu.addItem((item) => item
+        .setTitle(t('sceneVolumeItem', { percent: Math.round(volume * 100) }))
+        .setIcon('volume-1')
+        .setChecked(this.settings.sceneVolume === volume)
+        .onClick(() => this.setSceneVolume(volume)));
+    }
+    if (!this.isAmbiencePackInstalled() && process.platform === 'win32') {
+      menu.addSeparator();
+      menu.addItem((item) => item.setTitle(t('sceneGetPack')).setIcon('download').onClick(() => window.open(SETUP_URL)));
+    }
+    this.showMenuBelow(menu, anchor);
+  }
+
+  async chooseScene(file, key) {
+    if (file) this.settings.sceneByNote[file.path] = key;
+    else this.settings.sceneDefault = key;
+    await this.saveSettings();
+    this.startAmbience();
+    this.updatePlayerUI();
+  }
+
+  async setSceneVolume(volume) {
+    this.settings.sceneVolume = volume;
+    await this.saveSettings();
+    this.ambience.setVolume(volume);
+    this.updatePlayerUI();
+  }
+
+  // --- EXPORTACIÓN DE AUDIO ---
+  exportDir() {
+    return this.settings.exportDir || defaultExportDir();
+  }
+
+  // Un .part solo queda si Obsidian se cerró a mitad de una exportación: no es audio válido
+  async cleanExportLeftovers() {
+    try {
+      const root = this.exportDir();
+      for (const dir of await fs.promises.readdir(root, { withFileTypes: true })) {
+        if (!dir.isDirectory()) continue;
+        for (const name of await fs.promises.readdir(path.join(root, dir.name))) {
+          if (name.endsWith('.wav.part')) await fs.promises.unlink(path.join(root, dir.name, name)).catch(() => {});
+        }
+      }
+    } catch (e) {}
+  }
+
+  async prepareExport(file) {
+    const lang = this.getNoteLanguage(file);
+    const sentences = parseSentences(await this.app.vault.cachedRead(file), lang);
+    const cache = this.app.metadataCache.getFileCache(file);
+    // metadataCache da la línea en position.start.line (base 0, como from.line de las frases)
+    const headings = ((cache && cache.headings) || []).map((h) => ({ heading: h.heading, level: h.level, line: h.position.start.line }));
+    return { file, lang, sentences, chapters: chapterRanges(headings, sentences) };
+  }
+
+  // Frase de referencia para «capítulo actual»: la que se está leyendo, el cursor o la memoria de la nota
+  currentSentenceIndex(data) {
+    const { file, sentences } = data;
+    if (this.isPlaying && this.currentFile && this.currentFile.path === file.path) {
+      const st = this.sentences[this.currentIndex];
+      return st ? findSentenceIndexAtCursor(st.from, sentences) : 0;
+    }
+    const view = this.getTargetMarkdownView();
+    if (view && view.file && view.file.path === file.path && view.getMode && view.getMode() === 'source' && view.editor) {
+      return findSentenceIndexAtCursor(view.editor.getCursor(), sentences);
+    }
+    const saved = this.settings.progress[file.path];
+    return saved && saved.index < sentences.length ? saved.index : 0;
+  }
+
+  exportTargetFile() {
+    const file = this.sceneTargetFile();
+    if (!file) new Notice(t('noticeOpenNoteToListen'));
+    return file;
+  }
+
+  openExportMenu(anchor) {
+    const file = this.exportTargetFile();
+    if (!file) return;
+    const menu = new Menu();
+    menu.addItem((item) => item.setTitle(t('cmdExportCurrent')).setIcon('download').onClick(() => this.exportCurrentChapter(file)));
+    menu.addItem((item) => item.setTitle(t('cmdExportChapters')).setIcon('list-checks').onClick(() => this.openExportModal(file)));
+    menu.addItem((item) => item.setTitle(t('cmdExportNote')).setIcon('file-audio').onClick(() => this.exportWholeNote(file)));
+    menu.addSeparator();
+    menu.addItem((item) => item.setTitle(t('exportOpenFolder')).setIcon('folder-open').onClick(() => this.openFolder(this.exportDir())));
+    this.showMenuBelow(menu, anchor);
+  }
+
+  openFolder(dir) {
+    fs.promises.mkdir(dir, { recursive: true })
+      .then(() => require('electron').shell.openPath(dir))
+      .catch((e) => console.error('Vocalis: no se pudo abrir la carpeta', e));
+  }
+
+  async exportCurrentChapter(file) {
+    const data = await this.prepareExport(file);
+    if (data.sentences.length === 0) {
+      new Notice(t('noticeNoReadableText'));
+      return;
+    }
+    const index = currentChapterIndex(data.chapters, this.currentSentenceIndex(data));
+    if (index < 0) {
+      new Notice(t('exportNoChapter'));
+      await this.runExport(data, [], true, this.settings.exportWithScene);
+      return;
+    }
+    await this.runExport(data, [index], false, this.settings.exportWithScene);
+  }
+
+  async exportWholeNote(file) {
+    const data = await this.prepareExport(file);
+    if (data.sentences.length === 0) {
+      new Notice(t('noticeNoReadableText'));
+      return;
+    }
+    await this.runExport(data, [], true, this.settings.exportWithScene);
+  }
+
+  async openExportModal(file) {
+    const data = await this.prepareExport(file);
+    if (data.sentences.length === 0) {
+      new Notice(t('noticeNoReadableText'));
+      return;
+    }
+    const sceneKey = this.sceneKeyFor(file);
+    const current = currentChapterIndex(data.chapters, this.currentSentenceIndex(data));
+    new ExportModal(this.app, {
+      noteName: file.basename,
+      chapters: data.chapters.map((c) => ({ title: c.title, level: c.level, sentences: c.end - c.start })),
+      preselected: current >= 0 ? [current] : [],
+      withScene: this.settings.exportWithScene,
+      sceneAvailable: !!this.resolveScene(sceneKey),
+      sceneName: this.sceneName(sceneKey)
+    }, ({ indices, wholeNote, withScene }) => this.runExport(data, indices, wholeNote, withScene)).open();
+  }
+
+  cancelExport() {
+    const job = this.exportJob;
+    if (!job) return;
+    job.cancelled = true;
+    for (const worker of job.workers) if (worker.proc) worker.proc.kill();
+  }
+
+  // Un archivo por capítulo en Documentos\Vocalis\<nota>\, escrito por partes en un .part que solo se renombra al terminar
+  async runExport(data, indices, wholeNote, withScene) {
+    if (this.exportJob) {
+      new Notice(t('exportBusy'));
+      return;
+    }
+    if (!this.checkEngine()) {
+      new Notice(t('setupStillMissing'));
+      return;
+    }
+    const voiceKey = this.getVoiceFor(data.lang);
+    if (!voiceKey) {
+      new Notice(t('noticeNoVoicesInFolder', { lang: LANGUAGES[data.lang] }));
+      return;
+    }
+    const voice = VOICE_DEFINITIONS[voiceKey];
+    const modelPath = path.join(this.settings.modelsDir, voice.modelFile);
+    const scene = withScene ? this.resolveScene(this.sceneKeyFor(data.file)) : null;
+    const noteName = sanitizeFileName(data.file.basename);
+    const outDir = path.join(this.exportDir(), noteName);
+    const items = wholeNote
+      ? [{ name: `${noteName}.wav`, start: 0, end: data.sentences.length }]
+      : indices.slice().sort((a, b) => a - b).map((i) => ({
+        name: `${String(i + 1).padStart(2, '0')} - ${sanitizeFileName(data.chapters[i].title)}.wav`,
+        start: data.chapters[i].start,
+        end: data.chapters[i].end
+      }));
+    if (items.length === 0) return;
+
+    const job = {
+      cancelled: false,
+      workers: Array.from({ length: exportWorkerCount(this.settings.exportProfile) }, () => ({ proc: null })),
+      done: 0,
+      total: items.reduce((n, it) => n + it.end - it.start, 0),
+      file: 0,
+      files: items.length
+    };
+    this.exportJob = job;
+    this.updateExportUI();
+    let written = 0;
+    let failed = false;
+    try {
+      await fs.promises.mkdir(outDir, { recursive: true });
+      const mixer = scene ? new ExportMixer(scene, this.settings.sceneVolume) : null;
+      if (mixer) await mixer.init();
+      for (const [n, item] of items.entries()) {
+        if (job.cancelled) break;
+        job.file = n + 1;
+        if (await this.exportItem(job, data.sentences, item, voice, modelPath, mixer, uniquePath(path.join(outDir, item.name)))) written++;
+      }
+      if (written > 0) await this.writePlaylist(outDir, noteName);
+    } catch (e) {
+      failed = true;
+      console.error('Vocalis: error al exportar', e);
+      new Notice(t('exportFailed', { error: e.message }));
+    } finally {
+      for (const worker of job.workers) if (worker.proc) worker.proc.kill();
+      this.exportJob = null;
+      this.updateExportUI();
+    }
+    if (job.cancelled) new Notice(t('exportCancelled'));
+    else if (!failed && written > 0) this.notifyExportDone(outDir, written);
+  }
+
+  // Devuelve true si el archivo quedó completo; si no, borra el .part
+  async exportItem(job, sentences, item, voice, modelPath, mixer, target) {
+    const part = target + '.part';
+    const handle = await fs.promises.open(part, 'w');
+    let bytes = 0;
+    let rate = 0;
+    let failures = 0;
+    let finished = false;
+    let pending = [];
+    let pendingBytes = 0;
+    const writeOut = async (buf) => {
+      await handle.write(buf);
+      bytes += buf.length;
+    };
+    // Con fondo se mezcla por bloques de ~60 s: memoria acotada en capítulos largos
+    const flushMix = async () => {
+      if (pendingBytes === 0) return;
+      const block = Buffer.concat(pending);
+      pending = [];
+      pendingBytes = 0;
+      await writeOut(await mixer.mix(block, rate));
+    };
+    try {
+      await handle.write(wavHeader(0, mixer ? MIX_RATE : 22050, mixer ? 2 : 1));
+      const width = job.workers.length;
+      for (let i = item.start; i < item.end && !job.cancelled; i += width) {
+        const batch = [];
+        for (let k = 0; k < width && i + k < item.end; k++) {
+          batch.push(this.exportSentence(job, job.workers[k], sentences[i + k], voice, modelPath, i + k));
+        }
+        const results = await Promise.all(batch); // En orden: cada proceso sintetiza su frase del lote
+        if (job.cancelled) break;
+        for (const pcm of results) {
+          job.done++;
+          if (!pcm) {
+            if (++failures >= MAX_SYNTH_FAILURES) throw new Error(t('noticePiperFailed'));
+            continue;
+          }
+          failures = 0;
+          rate = rate || pcm.rate;
+          if (!mixer) {
+            await writeOut(pcm.data);
+            continue;
+          }
+          pending.push(pcm.data);
+          pendingBytes += pcm.data.length;
+          if (pendingBytes >= rate * 2 * 60) await flushMix();
+        }
+        this.updateExportUI();
+      }
+      if (job.cancelled) return false;
+      if (mixer) await flushMix();
+      if (job.cancelled) return false; // Cancelado durante la mezcla final
+      await handle.write(wavHeader(bytes, mixer ? MIX_RATE : rate || 22050, mixer ? 2 : 1), 0, 44, 0);
+      finished = true;
+    } finally {
+      await handle.close().catch(() => {});
+      if (finished) await fs.promises.rename(part, target);
+      else await fs.promises.unlink(part).catch(() => {});
+    }
+    return true;
+  }
+
+  async exportSentence(job, worker, sentence, voice, modelPath, index) {
+    const tempWav = path.join(os.tmpdir(), `vocalis_export_${process.pid}_${Date.now()}_${index}.wav`);
+    try {
+      if (job.cancelled) return null;
+      if (!worker.proc || worker.proc.dead) worker.proc = new PiperProcess(this.settings.piperExe, modelPath, true);
+      const request = { text: sentence.clean, output_file: tempWav };
+      if (voice.speaker !== undefined) request.speaker_id = voice.speaker;
+      await worker.proc.synth(request);
+      const pause = sentence.paragraphEnd ? this.settings.paragraphPauseMs : this.settings.sentencePauseMs;
+      return wavPcm(trimWav(await readCompleteWav(tempWav), pause));
+    } catch (e) {
+      if (!job.cancelled) console.error('Vocalis: error de síntesis al exportar', e);
+      return null;
+    } finally {
+      removeTemp(tempWav);
+    }
+  }
+
+  // Lista en orden de todos los capítulos exportados de la nota (UTF-8: .m3u8 conserva ñ y acentos)
+  async writePlaylist(outDir, noteName) {
+    const names = (await fs.promises.readdir(outDir))
+      .filter((n) => n.toLowerCase().endsWith('.wav'))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    await fs.promises.writeFile(path.join(outDir, `${noteName}.m3u8`), ['#EXTM3U', ...names].join('\n') + '\n', 'utf8');
+  }
+
+  notifyExportDone(dir, count) {
+    const fragment = document.createDocumentFragment();
+    fragment.append(t('exportDone', { count }) + ' ');
+    const link = fragment.appendChild(document.createElement('a'));
+    link.textContent = t('exportOpenFolder');
+    link.href = '#';
+    link.onclick = (e) => {
+      e.preventDefault();
+      this.openFolder(dir);
+    };
+    new Notice(fragment, 15000);
+  }
+
+  updateExportUI() {
+    if (!this.exportEl) return;
+    const job = this.exportJob;
+    this.exportEl.toggle(!!job);
+    if (!job) return;
+    const percent = Math.floor((job.done / Math.max(1, job.total)) * 100);
+    this.exportTextEl.setText(t('exportProgress', { current: job.file, total: job.files, percent }));
+  }
+
   // --- REPRODUCTOR EN LA BARRA LATERAL DERECHA ---
   // Iconos Lucide nativos (setIcon) y clickable-icon: los temas pintan los <button> y los emojis se ven como cuadritos
   createIconButton(parent, icon, label, onClick, cls = "") {
@@ -1493,11 +2621,19 @@ class VocalisTTSPlugin extends Plugin {
     const createChip = (icon, label, onClick) => {
       const chip = chips.createDiv({ cls: "vocalis-chip", attr: { "aria-label": label } });
       setIcon(chip.createSpan({ cls: "vocalis-chip-icon" }), icon);
-      this.makePressable(chip, onClick);
+      this.makePressable(chip, () => onClick(chip));
       return chip.createSpan({ cls: "vocalis-chip-text" });
     };
     this.voiceBtnEl = createChip("user", t('panelVoiceChip'), () => this.cycleVoice());
     this.speedBtnEl = createChip("gauge", t('panelSpeedChip'), () => this.cycleSpeed());
+    this.sceneBtnEl = createChip("music", t('panelSceneChip'), (chip) => this.openSceneMenu(chip));
+    createChip("download", t('panelExportChip'), (chip) => this.openExportMenu(chip)).setText(t('panelExportText'));
+
+    // Exportación en curso, con su botón para cancelar
+    this.exportEl = card.createDiv({ cls: "vocalis-export" });
+    setIcon(this.exportEl.createSpan({ cls: "vocalis-export-icon" }), "download");
+    this.exportTextEl = this.exportEl.createSpan({ cls: "vocalis-export-text" });
+    this.createIconButton(this.exportEl, "x", t('cmdExportCancel'), () => this.cancelExport(), "vocalis-export-cancel");
 
     // Notas con lectura a medias
     this.playerEl.createDiv({ cls: "vocalis-section-title", text: t('panelContinueListening') });
@@ -1528,6 +2664,8 @@ class VocalisTTSPlugin extends Plugin {
     const voiceKey = this.getVoiceFor(this.currentLang());
     this.voiceBtnEl.setText(voiceKey ? VOICE_DEFINITIONS[voiceKey].badge.replace(/^\S+\s/, "") : t('panelNoVoice', { lang: this.currentLang().toUpperCase() }));
     this.speedBtnEl.setText(`${this.settings.playbackSpeed}x`);
+    this.sceneBtnEl.setText(this.sceneName(this.sceneKeyFor(this.sceneTargetFile())));
+    this.updateExportUI();
 
     this.renderContinueList();
   }
@@ -1582,6 +2720,8 @@ class VocalisTTSPlugin extends Plugin {
 
   onunload() {
     this.stopPlayback();
+    this.ambience.release();
+    this.cancelExport();
   }
 
   async loadSettings() {
@@ -1589,6 +2729,9 @@ class VocalisTTSPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
     this.settings.progress = Object.assign({}, data.progress);
     this.settings.voiceByLang = Object.assign({}, DEFAULT_SETTINGS.voiceByLang, data.voiceByLang);
+    this.settings.sceneByNote = Object.assign({}, data.sceneByNote);
+    this.settings.folderScenes = Array.isArray(data.folderScenes) ? data.folderScenes : [];
+    this.settings.customScenes = Array.isArray(data.customScenes) ? data.customScenes : [];
     // Migración desde 1.0.x: la voz única pasa a ser la voz de español
     if (data.selectedVoice && !data.voiceByLang && VOICE_DEFINITIONS[data.selectedVoice]) {
       this.settings.voiceByLang.es = data.selectedVoice;
@@ -1600,6 +2743,383 @@ class VocalisTTSPlugin extends Plugin {
   async saveSettings() {
     await this.saveData(this.settings);
   }
+}
+
+// Cuadro para elegir qué capítulos exportar a audio
+class ExportModal extends Modal {
+  constructor(app, options, onSubmit) {
+    super(app);
+    this.options = options || {};
+    this.onSubmit = onSubmit;
+  }
+
+  onOpen() {
+    const {
+      noteName = '',
+      chapters = [],
+      preselected = [],
+      withScene: initialWithScene = false,
+      sceneAvailable = false,
+      sceneName = ''
+    } = this.options;
+
+    const { contentEl } = this;
+    contentEl.empty();
+    this.modalEl.addClass('vocalis-export-modal');
+
+    contentEl.createEl('h2', { text: t('exportModalTitle', { note: noteName }) });
+
+    const hasChapters = chapters.length > 0;
+    const selected = new Set(preselected.filter((i) => i >= 0 && i < chapters.length));
+    let wholeNote = !hasChapters;
+    let withScene = sceneAvailable ? Boolean(initialWithScene) : false;
+
+    const listEl = contentEl.createDiv({ cls: 'vocalis-export-list' });
+    const checkboxes = [];
+
+    if (!hasChapters) {
+      listEl.createDiv({ cls: 'vocalis-export-empty', text: t('exportModalNoChapters') });
+    } else {
+      const minLevel = Math.min(...chapters.map((c) => c.level));
+      chapters.forEach((chapter, index) => {
+        const row = listEl.createEl('label', { cls: 'vocalis-export-row' });
+        row.style.setProperty('--vocalis-indent', String(Math.max(0, chapter.level - minLevel)));
+
+        const checkbox = row.createEl('input', { type: 'checkbox' });
+        checkbox.checked = selected.has(index);
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) selected.add(index);
+          else selected.delete(index);
+          updateUI();
+        });
+        checkboxes.push(checkbox);
+
+        row.createSpan({ cls: 'vocalis-export-row-title', text: chapter.title });
+        row.createSpan({
+          cls: 'vocalis-export-row-count',
+          text: t('exportModalSentences', { count: chapter.sentences })
+        });
+      });
+    }
+
+    let selectAllBtn = null;
+    if (hasChapters) {
+      new Setting(contentEl).addButton((btn) => {
+        selectAllBtn = btn;
+        btn.onClick(() => {
+          const allSelected = selected.size === chapters.length;
+          selected.clear();
+          if (!allSelected) {
+            for (let i = 0; i < chapters.length; i++) selected.add(i);
+          }
+          checkboxes.forEach((cb, i) => {
+            cb.checked = selected.has(i);
+          });
+          updateUI();
+        });
+      });
+    }
+
+    new Setting(contentEl)
+      .setName(t('exportModalWholeNote'))
+      .addToggle((toggle) => {
+        toggle.setValue(wholeNote);
+        if (!hasChapters) toggle.setDisabled(true);
+        toggle.onChange((val) => {
+          wholeNote = val;
+          updateUI();
+        });
+      });
+
+    const sceneSetting = new Setting(contentEl)
+      .setName(t('exportModalWithScene', { scene: sceneName }));
+    if (!sceneAvailable) {
+      sceneSetting.setDesc(t('exportModalNoScene'));
+    }
+    sceneSetting.addToggle((toggle) => {
+      toggle.setValue(withScene);
+      if (!sceneAvailable) toggle.setDisabled(true);
+      toggle.onChange((val) => {
+        withScene = val;
+      });
+    });
+
+    let submitBtn = null;
+    new Setting(contentEl)
+      .addButton((btn) => btn
+        .setButtonText(t('exportModalCancel'))
+        .onClick(() => this.close()))
+      .addButton((btn) => {
+        submitBtn = btn;
+        btn
+          .setButtonText(t('exportModalSubmit'))
+          .setCta()
+          .onClick(() => {
+            const indices = wholeNote ? [] : Array.from(selected).sort((a, b) => a - b);
+            if (typeof this.onSubmit === 'function') {
+              this.onSubmit({ indices, wholeNote, withScene });
+            }
+            this.close();
+          });
+      });
+
+    const updateUI = () => {
+      listEl.toggleClass('is-disabled', wholeNote);
+      for (const cb of checkboxes) cb.disabled = wholeNote;
+      if (selectAllBtn) {
+        selectAllBtn.setButtonText(
+          selected.size === chapters.length ? t('exportModalSelectNone') : t('exportModalSelectAll')
+        );
+        selectAllBtn.setDisabled(wholeNote);
+      }
+      if (submitBtn) {
+        submitBtn.setDisabled(!wholeNote && selected.size === 0);
+      }
+    };
+
+    updateUI();
+
+    if (checkboxes.length > 0 && !wholeNote) {
+      const initialFocus = checkboxes.find((cb) => cb.checked) || checkboxes[0];
+      initialFocus.focus();
+    }
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+// Sección «Fondo sonoro» de Ajustes
+function renderAmbienceSettings(containerEl, plugin) {
+  const wrap = containerEl.createDiv({ cls: 'vocalis-scene-settings' });
+
+  const applyChange = async () => {
+    await plugin.saveSettings();
+    plugin.startAmbience();
+    plugin.updatePlayerUI();
+  };
+
+  const render = () => {
+    wrap.empty();
+    wrap.createEl('h3', { text: t('settingsSceneTitle') });
+
+    if (plugin.isAmbiencePackInstalled()) {
+      const pack = plugin.readAmbiencePack();
+      const version = (pack && pack.version) || '';
+      new Setting(wrap)
+        .setName(t('settingsScenePackReady', { version }))
+        .addButton((btn) =>
+          btn
+            .setButtonText(t('settingsSceneCreditsBtn'))
+            .onClick(() => require('electron').shell.openPath(path.join(plugin.ambienceDir(), 'CREDITS.md')))
+        );
+    } else if (process.platform === 'win32') {
+      new Setting(wrap)
+        .setName(t('settingsScenePackMissing'))
+        .addButton((btn) =>
+          btn
+            .setButtonText(t('setupDownload'))
+            .setCta()
+            .onClick(() => window.open(SETUP_URL))
+        );
+    }
+
+    const scenes = plugin.listScenes();
+    const ambienceLayers = plugin.listAmbienceLayers();
+    const musicLayers = plugin.listMusicLayers();
+
+    new Setting(wrap)
+      .setName(t('settingsSceneDefaultName'))
+      .setDesc(t('settingsSceneDefaultDesc'))
+      .addDropdown((dropdown) => {
+        dropdown.addOption('off', t('sceneOff'));
+        for (const s of scenes) dropdown.addOption(s.key, s.name);
+        dropdown.setValue(plugin.settings.sceneDefault || 'off');
+        dropdown.onChange(async (val) => {
+          plugin.settings.sceneDefault = val;
+          await applyChange();
+        });
+      });
+
+    new Setting(wrap)
+      .setName(t('settingsSceneVolumeName'))
+      .setDesc(t('settingsSceneVolumeDesc'))
+      .addDropdown((dropdown) => {
+        for (const v of SCENE_VOLUMES) {
+          dropdown.addOption(String(v), `${Math.round(v * 100)} %`);
+        }
+        dropdown.setValue(String(plugin.settings.sceneVolume));
+        dropdown.onChange(async (val) => {
+          const v = parseFloat(val);
+          plugin.settings.sceneVolume = v;
+          plugin.ambience.setVolume(v);
+          await applyChange();
+        });
+      });
+
+    new Setting(wrap)
+      .setName(t('settingsSceneFolderName'))
+      .setDesc(t('settingsSceneFolderDesc'))
+      .addText((text) => {
+        text
+          .setValue(plugin.settings.userSoundsFolder || '')
+          .onChange(async (val) => {
+            plugin.settings.userSoundsFolder = val.trim();
+            await applyChange();
+          });
+      });
+
+    new Setting(wrap)
+      .setName(t('settingsSceneRulesName'))
+      .setDesc(t('settingsSceneRulesDesc'))
+      .addButton((btn) =>
+        btn
+          .setButtonText(t('settingsSceneRuleAdd'))
+          .onClick(async () => {
+            plugin.settings.folderScenes.push({ folder: '', scene: 'off' });
+            await applyChange();
+            render();
+          })
+      );
+
+    for (let i = 0; i < plugin.settings.folderScenes.length; i++) {
+      const rule = plugin.settings.folderScenes[i];
+      const rowEl = wrap.createDiv({ cls: 'vocalis-scene-rule' });
+      new Setting(rowEl)
+        .addText((text) => {
+          text
+            .setPlaceholder(t('settingsSceneRuleFolderPlaceholder'))
+            .setValue(rule.folder || '')
+            .onChange(async (val) => {
+              rule.folder = val.trim();
+              await applyChange();
+            });
+        })
+        .addDropdown((dropdown) => {
+          dropdown.addOption('off', t('sceneOff'));
+          for (const s of scenes) dropdown.addOption(s.key, s.name);
+          dropdown.setValue(rule.scene || 'off');
+          dropdown.onChange(async (val) => {
+            rule.scene = val;
+            await applyChange();
+          });
+        })
+        .addExtraButton((btn) =>
+          btn
+            .setIcon('trash')
+            .setTooltip(t('settingsSceneRuleRemove'))
+            .onClick(async () => {
+              plugin.settings.folderScenes.splice(i, 1);
+              await applyChange();
+              render();
+            })
+        );
+    }
+
+    new Setting(wrap)
+      .setName(t('settingsSceneMixerName'))
+      .setDesc(t('settingsSceneMixerDesc'))
+      .addButton((btn) =>
+        btn
+          .setButtonText(t('settingsSceneMixerAdd'))
+          .onClick(async () => {
+            plugin.settings.customScenes.push({
+              id: Date.now().toString(36),
+              name: '',
+              ambience: null,
+              music: null,
+              ambienceGain: 1,
+              musicGain: 1
+            });
+            await applyChange();
+            render();
+          })
+      );
+
+    for (let i = 0; i < plugin.settings.customScenes.length; i++) {
+      const custom = plugin.settings.customScenes[i];
+      const rowEl = wrap.createDiv({ cls: 'vocalis-scene-mixer-row' });
+
+      new Setting(rowEl)
+        .addText((text) => {
+          text
+            .setPlaceholder(t('settingsSceneMixerNamePlaceholder'))
+            .setValue(custom.name || '')
+            .onChange(async (val) => {
+              custom.name = val;
+              await applyChange();
+            });
+        })
+        .addExtraButton((btn) =>
+          btn
+            .setIcon('trash')
+            .setTooltip(t('settingsSceneMixerRemove'))
+            .onClick(async () => {
+              plugin.settings.customScenes.splice(i, 1);
+              await applyChange();
+              render();
+            })
+        );
+
+      new Setting(rowEl)
+        .setName(t('settingsSceneMixerAmbience'))
+        .addDropdown((dropdown) => {
+          dropdown.addOption('', t('settingsSceneMixerNone'));
+          for (const layer of ambienceLayers) dropdown.addOption(layer.id, layer.name);
+          dropdown.setValue(custom.ambience || '');
+          dropdown.onChange(async (val) => {
+            custom.ambience = val || null;
+            await applyChange();
+          });
+        });
+
+      new Setting(rowEl)
+        .setName(t('settingsSceneMixerMusic'))
+        .addDropdown((dropdown) => {
+          dropdown.addOption('', t('settingsSceneMixerNone'));
+          for (const layer of musicLayers) dropdown.addOption(layer.id, layer.name);
+          dropdown.setValue(custom.music || '');
+          dropdown.onChange(async (val) => {
+            custom.music = val || null;
+            await applyChange();
+          });
+        });
+
+      new Setting(rowEl)
+        .setName(t('settingsSceneMixerAmbienceGain'))
+        .addSlider((slider) => {
+          slider
+            .setLimits(0, 1.5, 0.05)
+            .setValue(typeof custom.ambienceGain === 'number' ? custom.ambienceGain : 1)
+            .setDynamicTooltip()
+            .onChange(async (val) => {
+              custom.ambienceGain = val;
+              await applyChange();
+            });
+        });
+
+      new Setting(rowEl)
+        .setName(t('settingsSceneMixerMusicGain'))
+        .addSlider((slider) => {
+          slider
+            .setLimits(0, 1.5, 0.05)
+            .setValue(typeof custom.musicGain === 'number' ? custom.musicGain : 1)
+            .setDynamicTooltip()
+            .onChange(async (val) => {
+              custom.musicGain = val;
+              await applyChange();
+            });
+        });
+    }
+
+    wrap.createEl('p', {
+      cls: 'setting-item-description',
+      text: t('settingsSceneFrontmatterHint')
+    });
+  };
+
+  render();
 }
 
 class VocalisSettingTab extends PluginSettingTab {
@@ -1737,6 +3257,42 @@ class VocalisSettingTab extends PluginSettingTab {
           });
       });
 
+    renderAmbienceSettings(containerEl, this.plugin);
+
+    containerEl.createEl("h3", { text: t('settingsExportTitle') });
+    new Setting(containerEl)
+      .setName(t('settingsExportDirName'))
+      .setDesc(t('settingsExportDirDesc'))
+      .addText((text) => text
+        .setPlaceholder(defaultExportDir())
+        .setValue(this.plugin.settings.exportDir)
+        .onChange(async (val) => {
+          this.plugin.settings.exportDir = val.trim();
+          await this.plugin.saveSettings();
+        }))
+      .addExtraButton((btn) => btn.setIcon("folder-open").setTooltip(t('exportOpenFolder')).onClick(() => this.plugin.openFolder(this.plugin.exportDir())));
+    new Setting(containerEl)
+      .setName(t('settingsExportProfileName'))
+      .setDesc(t('settingsExportProfileDesc', { count: exportWorkerCount('auto') }))
+      .addDropdown((dropdown) => dropdown
+        .addOption('auto', t('settingsExportProfileAuto'))
+        .addOption('eco', t('settingsExportProfileEco'))
+        .addOption('max', t('settingsExportProfileMax'))
+        .setValue(this.plugin.settings.exportProfile)
+        .onChange(async (val) => {
+          this.plugin.settings.exportProfile = val;
+          await this.plugin.saveSettings();
+        }));
+    new Setting(containerEl)
+      .setName(t('settingsExportSceneName'))
+      .setDesc(t('settingsExportSceneDesc'))
+      .addToggle((toggle) => toggle
+        .setValue(this.plugin.settings.exportWithScene)
+        .onChange(async (val) => {
+          this.plugin.settings.exportWithScene = val;
+          await this.plugin.saveSettings();
+        }));
+
     // Sección de Créditos y Reconocimientos
     containerEl.createEl("h3", { text: t('settingsCreditsTitle') });
     const creditsP = containerEl.createEl("p", {
@@ -1782,6 +3338,9 @@ class VocalisPlayerView extends ItemView {
   }
 }
 
-VocalisTTSPlugin.internals = { ENGINE_BUNDLE, STRINGS, t, UI_LANG, trimWav, matchAlnum, parseSentences, PiperProcess, readCompleteWav };
+VocalisTTSPlugin.internals = {
+  ENGINE_BUNDLE, STRINGS, t, UI_LANG, trimWav, matchAlnum, parseSentences, PiperProcess, readCompleteWav,
+  sanitizeFileName, wavHeader, wavPcm, chapterRanges, chapterLevel, currentChapterIndex, exportWorkerCount, normalizeName
+};
 
 module.exports = VocalisTTSPlugin;
